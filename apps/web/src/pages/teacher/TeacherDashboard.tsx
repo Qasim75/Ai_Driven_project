@@ -1,5 +1,6 @@
 import { BarChart3, BookOpen, ClipboardList, FilePlus2, Inbox, NotebookPen, Rocket } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ function Column({ title, tone, icon: Icon, hint }: { title: string; tone: "muted
 /** Teacher studio: authoring board first, review and performance below. */
 export function TeacherDashboard() {
   const { user } = useAuth();
+  const overview = useApi<{ activeStudents: number }>("/teacher/overview");
   return (
     <div className="mx-auto max-w-6xl space-y-10">
       <header className="flex flex-col gap-4 border-b border-ink-line pb-6 sm:flex-row sm:items-end sm:justify-between">
@@ -54,11 +56,11 @@ export function TeacherDashboard() {
       <section aria-labelledby="perf">
         <h2 id="perf" className="mb-4 flex items-center gap-2 text-lg font-medium"><BarChart3 className="h-5 w-5 text-violet" aria-hidden />Student performance</h2>
         <div className="grid gap-px overflow-hidden rounded-2xl border border-ink-line bg-ink-line sm:grid-cols-4">
-          {["Avg. acceptance", "Submissions", "Active students", "Flagged by AI"].map((k) => (
-            <div key={k} className="bg-ink-surface p-5"><p className="text-xs text-text-muted">{k}</p><p className="mt-1 font-display text-2xl font-semibold text-text-muted">—</p></div>
+          {([["Avg. acceptance", null], ["Submissions", null], ["Students on platform", overview.data?.activeStudents ?? null], ["Flagged by AI", null]] as const).map(([k, v]) => (
+            <div key={k} className="bg-ink-surface p-5"><p className="text-xs text-text-muted">{k}</p><p className={`mt-1 font-display text-2xl font-semibold ${v === null ? "text-text-muted" : ""}`}>{v ?? "—"}</p></div>
           ))}
         </div>
-        <p className="mt-2 text-xs text-text-muted">Metrics populate once submissions exist.</p>
+        <p className="mt-2 text-xs text-text-muted">Submission metrics populate once submissions exist (Module 4).</p>
       </section>
     </div>
   );

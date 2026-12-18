@@ -1,7 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
-import { ZodError } from "zod";
+import type { ZodError } from "zod";
 import { AppError } from "../lib/errors";
 import { logger } from "../lib/logger";
+
+const isZodError = (e: unknown): e is ZodError =>
+  typeof e === "object" && e !== null && (e as { name?: string }).name === "ZodError" && Array.isArray((e as { issues?: unknown }).issues);
 
 export function notFoundHandler(req: Request, res: Response) {
   res.status(404).json({ error: { code: "NOT_FOUND", message: `Route ${req.method} ${req.path} not found` } });
@@ -9,7 +12,8 @@ export function notFoundHandler(req: Request, res: Response) {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
-  if (err instanceof ZodError) {
+  // Duck-typed: schemas from @vn/shared may come from a different zod instance than this package's.
+  if (isZodError(err)) {
     return res.status(400).json({
       error: { code: "VALIDATION_ERROR", message: "Request validation failed", details: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
     });

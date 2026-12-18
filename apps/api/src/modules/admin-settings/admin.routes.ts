@@ -1,17 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireRole } from "../../middleware/auth";
+import { authorize } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { prisma } from "../../lib/prisma";
 import { audit } from "../../lib/audit";
 import { notFound } from "../../lib/errors";
 
 export const adminRouter = Router();
-adminRouter.use(requireAuth, requireRole("ADMIN"));
+adminRouter.use(...authorize("ADMIN"));
 
 adminRouter.get("/overview", async (_req, res, next) => {
   try {
-    const grouped = await prisma.user.groupBy({ by: ["roleId"], _count: { _all: true } });
+    const grouped = await prisma.user.groupBy({ by: ["roleId"], where: { deletedAt: null }, _count: { _all: true } });
     const roles = await prisma.role.findMany();
     const counts = Object.fromEntries(roles.map((r) => [r.name, grouped.find((g) => g.roleId === r.id)?._count._all ?? 0]));
     const activeSessions = await prisma.session.count({ where: { revokedAt: null, expiresAt: { gt: new Date() } } });

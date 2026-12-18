@@ -3,6 +3,7 @@ import { env } from "./config/env";
 import { logger } from "./lib/logger";
 import { prisma } from "./lib/prisma";
 import { redis } from "./lib/redis";
+import { flushMail } from "./lib/mailer";
 
 async function main() {
   await prisma.$connect();
@@ -12,6 +13,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received, shutting down`);
     server.close(async () => {
+      await flushMail();
       await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
       process.exit(0);
     });

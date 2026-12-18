@@ -11,10 +11,27 @@ const envSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().positive().max(24 * 30).default(24 * 7),
   COOKIE_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   TRUST_PROXY: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+
+  /** Public URL of the web app, used to build links in emails. */
+  APP_URL: z.string().url().default("http://localhost:5173"),
+  SESSION_SHORT_TTL_HOURS: z.coerce.number().int().positive().max(72).default(12),
+
+  SMTP_HOST: z.string().min(1).default("localhost"),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().min(3).default("Violet Nexus <no-reply@violetnexus.dev>"),
+
+  VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  RESET_TTL_MINUTES: z.coerce.number().int().positive().max(240).default(30),
+  INVITE_TTL_HOURS: z.coerce.number().int().positive().default(72),
+  LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(20).default(5),
+  LOCKOUT_MINUTES: z.coerce.number().int().positive().default(15),
 });
 
 export type Env = z.infer<typeof envSchema>;

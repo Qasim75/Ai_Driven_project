@@ -1,41 +1,45 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Info } from "lucide-react";
 import { forgotPasswordSchema } from "@vn/shared";
-import { AuthShell } from "@/components/layout/AuthShell";
+import { AuthShell, FormError } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { validate } from "@/lib/forms";
+import { api } from "@/lib/api";
 
-/**
- * UI ready; the reset-email endpoint is built in Module 2 (email + Mailpit).
- * Until then this page validates input and says honestly that reset is not live.
- */
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
-  const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const v = validate(forgotPasswordSchema, { email });
+    const v = validate<{ email: string }>(forgotPasswordSchema, { email });
     if (!v.ok) return setError(v.errors.email);
-    setError(undefined);
-    setSubmitted(true);
+    setError(undefined); setFormError(null); setBusy(true);
+    try {
+      const r = await api<{ message: string }>("/auth/forgot-password", { method: "POST", json: v.data });
+      setMessage(r.message);
+    } catch (err) {
+      setFormError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <AuthShell title="Reset your password" subtitle="Enter the email you registered with."
+    <AuthShell title="Reset your password" subtitle="Enter the email you use to sign in. We'll send a single-use reset link."
       footer={<Link to="/login" className="text-violet-lav hover:underline">Back to sign in</Link>}>
-      {submitted ? (
-        <div role="status" className="flex gap-3 rounded-xl border border-warn/30 bg-warn/10 p-4 text-sm">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
-          <p>Password reset emails are not enabled yet. They arrive in Module 2. For now, ask an administrator for help.</p>
-        </div>
+      {message ? (
+        <Notice tone="success">{message} The link expires in 30 minutes.</Notice>
       ) : (
         <form onSubmit={onSubmit} noValidate className="space-y-5">
+          <FormError message={formError} />
           <Field label="Email" error={error}>{(id) => <Input id={id} type="email" autoComplete="email" value={email} invalid={!!error} onChange={(e) => setEmail(e.target.value)} />}</Field>
-          <Button type="submit" className="w-full" size="lg">Send reset link</Button>
+          <Button type="submit" className="w-full" size="lg" loading={busy}>Send reset link</Button>
         </form>
       )}
     </AuthShell>

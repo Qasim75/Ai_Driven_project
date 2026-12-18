@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { LoginInput, PublicUser, RegisterInput } from "@vn/shared";
+import type { LoginInput, PublicUser } from "@vn/shared";
 import { api, type ApiRequestError } from "./api";
 
 interface AuthState {
   user: PublicUser | null;
-  status: "loading" | "ready";
-  login: (input: LoginInput & { portal?: "admin" }) => Promise<PublicUser>;
-  register: (input: RegisterInput) => Promise<PublicUser>;
+  /** "error": the session check failed for a server/network reason; we don't know if the user is signed in. */
+  status: "loading" | "ready" | "error";
+  login: (input: LoginInput) => Promise<PublicUser>;
   logout: () => Promise<void>;
+  /** Re-reads the session (e.g. after a profile update). */
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -16,20 +18,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [status, setStatus] = useState<AuthState["status"]>("loading");
 
-  useEffect(() => {
-    api<{ user: PublicUser | null }>("/auth/session")
-      .then((r) => setUser(r.user))
-      .catch((e: ApiRequestError) => console.warn(`Session check failed: ${e.message}`))
-      .finally(() => setStatus("ready"));
+  const refresh = useCallback(async () => {
+    try {
+      const r = await api<{ user: PublicUser | null }>("/auth/session");
+      setUser(r.user);
+      setStatus("ready");
+    } catch (e) {
+      // Don't treat a 429/5xx/network failure as "signed out": that would bounce users to the login page.
+      console.warn(`Session check failed: ${(e as ApiRequestError).message}`);
+      setStatus((s) => (s === "ready" ? s : "error"));
+    }
   }, []);
 
-  const login = useCallback(async (input: LoginInput & { portal?: "admin" }) => {
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const login = useCallback(async (input: LoginInput) => {
     const r = await api<{ user: PublicUser }>("/auth/login", { method: "POST", json: input });
-    setUser(r.user);
-    return r.user;
-  }, []);
-  const register = useCallback(async (input: RegisterInput) => {
-    const r = await api<{ user: PublicUser }>("/auth/register", { method: "POST", json: input });
     setUser(r.user);
     return r.user;
   }, []);
@@ -37,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { await api("/auth/logout", { method: "POST" }); } finally { setUser(null); }
   }, []);
 
-  const value = useMemo(() => ({ user, status, login, register, logout }), [user, status, login, register, logout]);
+  const value = useMemo(() => ({ user, status, login, logout, refresh }), [user, status, login, logout, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -20,3 +20,30 @@
 3. Enabled `v7_startTransition` and `v7_relativeSplatPath` on the routers; warnings gone.
 4. Ran the e2e checks with the system Chrome through a temporary config (not committed).
 5. Not fixable in the sandbox: wrote the init migration SQL in Prisma's format and applied it to a real PostgreSQL 16 to confirm it is valid; API tests are written but **must be run on a machine with normal network access** (see completion report).
+
+## Entry 2: Module 2 authentication, RBAC & user management
+- **Date:** 2026-12-18
+- **AI tool and model:** Claude (Anthropic), model Claude Opus 5.5, in the Claude app with a sandboxed Linux workspace (PostgreSQL 16, Redis 7, Node 22, Chrome)
+- **Task:** Implement Module 2 on top of the existing Module 1 codebase
+- **Prompt:** The full "MODULE 2: COMPLETE AUTHENTICATION, AUTHORIZATION & USER MANAGEMENT SYSTEM" specification (student/teacher/admin auth, RBAC, admin user management, CSV import, email verification, password recovery, sessions & security, audit logging, frontend, database/API, tests, documentation, 11-phase plan, final report).
+- **Summary of generated work:** migration `module2_auth` (AuthToken table, lockout/soft-delete/invite fields); Prisma moved to the engine-free client with the `pg` adapter; SMTP mailer (non-blocking) and email templates; token service (hashed, single-use, expiring); login with portals, remember-me, lockout; registration with verification; forgot/reset; teacher/student invitations; account self-service; student/teacher/admin route areas; CSRF guard; admin user CRUD with safe delete; CSV preview/commit/export; new auth pages per role, account page, admin users panel with dialogs, CSV import wizard; 45 API tests, 14 web tests, 5 Playwright flows on 2 devices; 8 documents.
+
+### Issues found (verified during this session)
+1. **Prisma engines still not downloadable** in the sandbox, which blocked all database work in Module 1.
+2. **Validation errors returned 500 instead of 400.** The shared package loads its own zod copy, so `instanceof ZodError` in the API's error handler was false. Found by the first test run (4 failing tests).
+3. **Email-link pages failed in development.** React StrictMode calls state initialisers twice, and the token hook cleared `#token` from the URL inside the initialiser, so the second call saw no token. Found by the Playwright verify-email flow.
+4. **Global API rate limit too low** (300 per 15 min). During e2e, `/auth/session` got 429, and the SPA then treated the user as signed out and redirected to login.
+5. **Mobile layout overflow.** The admin header (logo + 4 nav items + user menu) was 496 px wide on a 412 px screen, so taps on the import page landed on the wrong element. Found by a Playwright mobile run, confirmed with a width audit script.
+6. jsdom has no `File.text()`, so the import page's file reading failed in unit tests (real browsers support it).
+7. Test-only selector issues in the e2e suite (`getByLabel("Password")` also matched the "Show password" button; ambiguous text matches).
+8. **Module 1 issue noticed, not fixed:** the Monaco editor loads from cdn.jsdelivr.net, which produces console errors where that CDN is blocked.
+
+### Corrections made
+1. Moved to Prisma 6.19 `engineType = "client"` with `@prisma/adapter-pg` (needs no engine binary at runtime). Migration SQL was applied with psql; the client was generated with the binary-download step bypassed. All API tests then ran against real PostgreSQL.
+2. Error handler duck-types ZodError (`name === "ZodError"` + `issues` array). 45/45 API tests pass.
+3. Made the hook's initialiser pure and moved the URL cleanup into `useEffect`.
+4. Raised the default to 1000; the auth provider now has an `error` state, and route guards show a retry screen instead of logging users out. Added a unit test.
+5. Admin and student headers now wrap on small screens; width audit across 19 routes × 2 devices shows no overflow.
+6. Read files with `FileReader`.
+7. Used exact label and role/row selectors.
+8. Recorded in MODULE_2_REPORT.md as a known issue for a later module.

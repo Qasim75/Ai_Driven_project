@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { PublicUser } from "@vn/shared";
 import { AuthContext } from "@/lib/auth";
 
-export function renderWithAuth(ui: ReactNode, { user = null, path = "/", routes }: { user?: PublicUser | null; path?: string; routes?: ReactNode } = {}) {
-  const value = { user, status: "ready" as const, login: vi.fn(), register: vi.fn(), logout: vi.fn() };
+export function renderWithAuth(ui: ReactNode, { user = null, path = "/", routes, status = "ready" }: { user?: PublicUser | null; path?: string; routes?: ReactNode; status?: "ready" | "error" } = {}) {
+  const value = { user, status, login: vi.fn(), logout: vi.fn(), refresh: vi.fn() };
   return { ...render(
     <AuthContext.Provider value={value}>
       <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{routes ? <Routes>{routes}</Routes> : ui}</MemoryRouter>

@@ -2,11 +2,19 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CalendarClock, ClipboardCheck, Code2, FileCode2, Flame, History, Trophy, UserPlus } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { useApi } from "@/hooks/useApi";
+import { LoadingState } from "@/components/ui/states";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { Badge } from "@/components/ui/badge";
 
 const WEEKS = 18;
+
+const ACTIVITY_LABEL: Record<string, string> = {
+  "auth.login": "Signed in", "auth.logout": "Signed out", "auth.register": "Created account", "auth.email_verified": "Verified email",
+  "auth.password_reset": "Reset password", "account.update": "Updated profile", "account.password_change": "Changed password",
+  "auth.invitation_accepted": "Accepted invitation", "auth.login_failed": "Failed sign-in attempt", "account.sessions_revoked": "Signed out other devices",
+};
 
 /** Contribution-style grid. Every cell is 0 until submissions exist (Module 4). */
 function ActivityGrid() {
@@ -30,6 +38,7 @@ function Section({ title, icon: Icon, children, className }: { title: string; ic
 
 export function StudentDashboard() {
   const { user } = useAuth();
+  const overview = useApi<{ activity: { id: string; action: string; createdAt: string }[] }>("/student/overview");
   const first = user?.name.split(" ")[0] ?? "coder";
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -90,13 +99,22 @@ export function StudentDashboard() {
             <EmptyState icon={ClipboardCheck} title="No open tests">Open practice tests published by teachers will be listed here.</EmptyState>
           </Section>
           <Section title="Recent activity" icon={History}>
-            <ol className="relative space-y-4 border-l border-ink-line pl-5">
-              <li className="relative">
-                <span className="absolute -left-[27px] top-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-violet ring-4 ring-ink" aria-hidden />
-                <p className="flex items-center gap-2 text-sm"><UserPlus className="h-3.5 w-3.5 text-violet-lav" aria-hidden />Joined Violet Nexus <Badge tone="muted">account</Badge></p>
-                <p className="mt-0.5 font-mono text-xs text-text-muted">{user ? new Date(user.createdAt).toLocaleString() : ""}</p>
-              </li>
-            </ol>
+            {overview.loading && !overview.data ? <LoadingState /> : (
+              <ol className="relative space-y-4 border-l border-ink-line pl-5">
+                {(overview.data?.activity ?? []).map((a) => (
+                  <li key={a.id} className="relative">
+                    <span className="absolute -left-[27px] top-0.5 h-3.5 w-3.5 rounded-full bg-violet/70 ring-4 ring-ink" aria-hidden />
+                    <p className="flex items-center gap-2 text-sm">{ACTIVITY_LABEL[a.action] ?? a.action}<Badge tone="muted">account</Badge></p>
+                    <p className="mt-0.5 font-mono text-xs text-text-muted">{new Date(a.createdAt).toLocaleString()}</p>
+                  </li>
+                ))}
+                <li className="relative">
+                  <span className="absolute -left-[27px] top-0.5 h-3.5 w-3.5 rounded-full bg-violet ring-4 ring-ink" aria-hidden />
+                  <p className="flex items-center gap-2 text-sm"><UserPlus className="h-3.5 w-3.5 text-violet-lav" aria-hidden />Joined Violet Nexus</p>
+                  <p className="mt-0.5 font-mono text-xs text-text-muted">{user ? new Date(user.createdAt).toLocaleString() : ""}</p>
+                </li>
+              </ol>
+            )}
             <Link to="/student/workspace" className="mt-6 inline-flex items-center gap-1 text-sm text-violet-lav hover:underline">Warm up in the workspace <ArrowUpRight className="h-3.5 w-3.5" /></Link>
           </Section>
         </div>

@@ -4,7 +4,11 @@ import { env } from "../config/env";
 import { forbidden, unauthorized } from "../lib/errors";
 import { findActiveSession } from "../modules/auth/session.service";
 
-/** Resolves the session cookie into req.auth. Rejects with 401 when missing/invalid. */
+/**
+ * Authentication + session validation + account status validation in one step:
+ * a request passes only with an unexpired, unrevoked session whose account is active and not deleted.
+ * Deactivating a user therefore cuts off their existing sessions on the very next request.
+ */
 export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
   try {
     const token = req.cookies?.[env.SESSION_COOKIE_NAME];
@@ -18,9 +22,12 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 }
 
-/** Server-side role check. Must run after requireAuth. */
+/** Role authorization. Must run after requireAuth. */
 export const requireRole = (...roles: RoleName[]) => (req: Request, _res: Response, next: NextFunction) => {
   if (!req.auth) return next(unauthorized());
   if (!roles.includes(req.auth.role)) return next(forbidden());
   next();
 };
+
+/** Convenience: authenticate then authorize. */
+export const authorize = (...roles: RoleName[]) => [requireAuth, requireRole(...roles)];

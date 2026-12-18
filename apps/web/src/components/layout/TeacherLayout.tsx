@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { BookOpen, ClipboardList, Inbox, LineChart, PenSquare } from "lucide-react";
+import { BookOpen, ClipboardList, Inbox, LineChart, PenSquare, UserRound } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { UserMenu } from "./UserMenu";
 import { cn } from "@/lib/cn";
@@ -10,6 +10,7 @@ const NAV = [
   { label: "Tests", icon: ClipboardList },
   { label: "Submissions", icon: Inbox },
   { label: "Performance", icon: LineChart },
+  { to: "/teacher/account", label: "Account", icon: UserRound, live: true },
 ];
 
 /** Teacher: left "studio" rail with authoring sections; later modules enable the greyed items. */

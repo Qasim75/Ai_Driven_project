@@ -2,8 +2,11 @@
 // Future modules add Problem, TestCase, Test, Submission, AiAssessment and relate them to User.
 
 generator client {
-  provider = "prisma-client-js"
-  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+  provider        = "prisma-client-js"
+  // Engine-free client: queries are compiled in JS/WASM and sent through the `pg`
+  // driver adapter (see src/lib/prisma.ts). No Rust query engine binary at runtime.
+  previewFeatures = ["queryCompiler", "driverAdapters"]
+  engineType      = "client"
 }
 
 datasource db {
@@ -28,25 +31,60 @@ model Role {
 }
 
 model User {
-  id              String    @id @default(cuid())
-  email           String    @unique @db.VarChar(254)
-  name            String    @db.VarChar(80)
-  passwordHash    String
-  roleId          Int
-  role            Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  isActive        Boolean   @default(true)
-  emailVerifiedAt DateTime?
-  lastLoginAt     DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  email            String    @unique @db.VarChar(254)
+  name             String    @db.VarChar(80)
+  bio              String?   @db.VarChar(500)
+  /// Null until an invited user accepts their invitation and sets a password.
+  passwordHash     String?
+  roleId           Int
+  role             Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  isActive         Boolean   @default(true)
+  emailVerifiedAt  DateTime?
+  lastLoginAt      DateTime?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  /// Soft delete: the row is anonymised but kept so academic records and audit history stay intact.
+  deletedAt        DateTime?
+  createdById      String?
+  createdBy        User?     @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
+  createdUsers    User[]            @relation("UserCreatedBy")
   sessions        Session[]
+  authTokens      AuthToken[]
   auditLogs       AuditLog[]
   updatedSettings PlatformSetting[]
 
   @@index([roleId])
   @@index([createdAt])
+  @@index([isActive])
+  @@index([deletedAt])
   @@map("users")
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  INVITATION
+}
+
+/// Single-use, expiring tokens for email verification, password reset and invitations.
+model AuthToken {
+  id        String        @id @default(cuid())
+  /// SHA-256 of the token sent by email. The raw token is never stored or logged.
+  tokenHash String        @unique @db.Char(64)
+  type      AuthTokenType
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("auth_tokens")
 }
 
 model Session {
@@ -61,6 +99,8 @@ model Session {
   userAgent  String?   @db.VarChar(512)
   createdAt  DateTime  @default(now())
   lastSeenAt DateTime  @default(now())
+  /// "Remember me" sessions get a persistent cookie; others end with the browser session.
+  persistent Boolean   @default(false)
 
   @@index([userId])
   @@index([expiresAt])

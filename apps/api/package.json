@@ -20,7 +20,7 @@
     "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {
-    "@prisma/client": "^5.22.0",
+    "@prisma/client": "6.19.3",
     "@vn/shared": "0.1.0",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
@@ -32,7 +32,10 @@
     "ioredis": "^5.4.1",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "@prisma/adapter-pg": "6.19.3",
+    "pg": "^8.13.1",
+    "nodemailer": "^6.9.16"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.7",
@@ -41,10 +44,11 @@
     "@types/node": "^22.9.0",
     "@types/supertest": "^6.0.2",
     "pino-pretty": "^13.0.0",
-    "prisma": "^5.22.0",
+    "prisma": "6.19.3",
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.5"
+    "vitest": "^2.1.5",
+    "@types/nodemailer": "^6.4.17"
   }
 }
