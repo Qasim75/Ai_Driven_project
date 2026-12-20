@@ -1,42 +1,29 @@
-import type { Language } from "@vn/shared";
-
 /**
- * Seam between Module 3 (reference validation, publishing) and the Module 4 execution engine.
- * Module 4 implements this interface (Judge0 behind a BullMQ worker) and registers it with setExecutionEngine().
+ * Seam between Module 3 (reference validation, publishing) and the execution engine.
+ * Module 4 registers the real Judge0 engine with setExecutionEngine() at API startup (server.ts).
+ * The types live in @vn/execution so the API and the worker share one contract.
  */
-export interface ReferenceRunInput {
-  language: Language;
-  sourceCode: string;
-  testCases: { id: string; input: string; expectedOutput: string }[];
-  limits: { timeLimitMs: number; memoryLimitMb: number; maxOutputKb: number };
-}
-
-export interface ReferenceRunResult {
-  /** true only if every test case produced the expected output within limits. */
-  passed: boolean;
-  message: string;
-  cases: { testCaseId: string; verdict: string }[];
-}
-
-export interface ExecutionEngine {
-  readonly name: string;
-  isAvailable(): boolean;
-  runReference(input: ReferenceRunInput): Promise<ReferenceRunResult>;
-}
+import type { ExecutionEngine } from "@vn/execution";
+export type { ExecutionEngine, ReferenceRunInput, ReferenceRunResult } from "@vn/execution";
 
 export class ExecutionEngineUnavailableError extends Error {
-  constructor() { super("The execution engine is not available yet (planned for Module 4)."); }
+  constructor() { super("The execution engine is not available."); }
 }
 
-/** Default in Module 3: there is no engine, so nothing can be reported as passed. */
+/** Default when no engine is configured: nothing can be reported as passed. */
 class UnavailableExecutionEngine implements ExecutionEngine {
   readonly name = "none";
   isAvailable() { return false; }
-  async runReference(): Promise<ReferenceRunResult> { throw new ExecutionEngineUnavailableError(); }
+  async runReference(): Promise<never> { throw new ExecutionEngineUnavailableError(); }
 }
 
 let engine: ExecutionEngine = new UnavailableExecutionEngine();
 export const getExecutionEngine = () => engine;
-/** Module 4 calls this at startup. Tests use it to exercise the validated-publish path. */
 export function setExecutionEngine(e: ExecutionEngine) { engine = e; }
 export function resetExecutionEngine() { engine = new UnavailableExecutionEngine(); }
+
+/** Per-language availability when the engine can tell (the Judge0 engine verifies ids against /languages). */
+export const isLanguageUsable = (language: string) => {
+  const e = engine as ExecutionEngine & { isLanguageUsable?: (l: string) => boolean };
+  return e.isAvailable() && (e.isLanguageUsable ? e.isLanguageUsable(language) : true);
+};

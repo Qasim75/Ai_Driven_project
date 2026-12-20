@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma";
 import { problemsRouter } from "../problems/problems.routes";
 import { referenceSolutionsRouter, testCasesRouter } from "../test-cases/test-cases.routes";
 import { testsRouter } from "../tests/tests.routes";
+import { teacherResultsRouter } from "../submissions/teacher-results.routes";
 
 /**
  * /teacher: the overview is teacher-only; authoring routes are open to TEACHER and ADMIN
@@ -26,6 +27,7 @@ export function teacherRouter(sensitiveLimiter: RateLimitRequestHandler) {
   authoring.use("/problems", problemsRouter(sensitiveLimiter));
   authoring.use("/test-cases", testCasesRouter);
   authoring.use("/reference-solutions", referenceSolutionsRouter);
+  authoring.use(teacherResultsRouter); // /tests/:id/results, /tests/:id/submissions, /problems/:id/submissions, /submissions/:id
   authoring.use("/tests", testsRouter);
 
   /** Student picker for assignments: active, activated students only; names and emails, nothing else. */

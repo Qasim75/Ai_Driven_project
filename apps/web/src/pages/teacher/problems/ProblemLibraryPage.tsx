@@ -24,11 +24,11 @@ export function ProblemLibraryPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const [q, setQ] = useState(""); const [debounced, setDebounced] = useState("");
-  const [difficulty, setDifficulty] = useState(""); const [status, setStatus] = useState(""); const [tag, setTag] = useState("");
+  const [difficulty, setDifficulty] = useState(""); const [status, setStatus] = useState(""); const [tag, setTag] = useState(""); const [pendingOnly, setPendingOnly] = useState(false);
   const [sort, setSort] = useState("updatedAt"); const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<{ kind: "archive" | "delete"; p: ProblemListItem } | null>(null);
   useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
-  const params = new URLSearchParams({ scope: "mine", sort, order: sort === "title" ? "asc" : "desc", page: String(page), pageSize: "12", ...(debounced && { q: debounced }), ...(difficulty && { difficulty }), ...(status && { status }), ...(tag && { tag }) });
+  const params = new URLSearchParams({ scope: "mine", sort, order: sort === "title" ? "asc" : "desc", page: String(page), pageSize: "12", ...(debounced && { q: debounced }), ...(difficulty && { difficulty }), ...(status && { status }), ...(tag && { tag }), ...(pendingOnly && { pendingValidation: "true" }) });
   const list = useApi<Paged>(`/teacher/problems?${params}`);
   const tags = useApi<{ tags: string[] }>("/teacher/problems/tags");
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
@@ -69,13 +69,14 @@ export function ProblemLibraryPage() {
         <div className="flex flex-wrap gap-2">
           <select aria-label="Difficulty" className={select} value={difficulty} onChange={(e) => { setDifficulty(e.target.value); setPage(1); }}><option value="">Any difficulty</option>{DIFFICULTIES.map((d) => <option key={d} value={d}>{d[0] + d.slice(1).toLowerCase()}</option>)}</select>
           <select aria-label="Status" className={select} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">Any status</option>{PROBLEM_STATUSES.map((s) => <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase()}</option>)}</select>
+          <label className="flex items-center gap-2 text-xs text-text-muted"><input type="checkbox" className="h-4 w-4 accent-violet" checked={pendingOnly} onChange={(e) => { setPendingOnly(e.target.checked); setPage(1); }} />Published, validation pending</label>
           <select aria-label="Tag" className={select} value={tag} onChange={(e) => { setTag(e.target.value); setPage(1); }}><option value="">Any tag</option>{tags.data?.tags.map((t) => <option key={t} value={t}>{t}</option>)}</select>
           <select aria-label="Sort" className={select} value={sort} onChange={(e) => setSort(e.target.value)}><option value="updatedAt">Recently updated</option><option value="createdAt">Newest</option><option value="title">Title A–Z</option></select>
         </div>
       </div>
 
       {list.loading && !list.data ? <TableSkeleton cols={6} /> : list.error ? <ErrorState message={list.error} onRetry={list.reload} /> : !list.data?.items.length ? (
-        <EmptyState icon={BookOpen} title={debounced || difficulty || status || tag ? "No problems match" : "No problems yet"}
+        <EmptyState icon={BookOpen} title={debounced || difficulty || status || tag || pendingOnly ? "No problems match" : "No problems yet"}
           action={<Link to="/teacher/problems/new" className={buttonVariants({ size: "sm" })}>Create your first problem</Link>}>
           Problems you write appear here. You can also duplicate one from the question bank.
         </EmptyState>

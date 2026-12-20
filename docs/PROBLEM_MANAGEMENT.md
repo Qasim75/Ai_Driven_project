@@ -54,8 +54,10 @@ Content of published/archived problems is locked (`409 PROBLEM_LOCKED`) so test 
 
 `GET /teacher/problems/:id` returns `readiness` with each check's state (`pass` / `fail` / `pending`). Publishing with any `fail` returns `400 NOT_READY` with the failing checks.
 
-## Reference validation and the missing execution engine
-The final requirement, "the reference solution passes every test case", needs real code execution, which is Module 4. Module 3 therefore:
+## Reference validation
+> **Module 4 update:** the real Judge0 engine is registered at API startup when `JUDGE0_URL` is set, and validation runs in the worker (statuses PENDING → RUNNING → PASSED/FAILED, history, per-case details). See EXECUTION_ENGINE_DOCUMENTATION.md → Reference validation. The text below describes the behaviour when no engine is available, which is unchanged except for the wording "Not run: the execution engine is not available. This is not a pass."
+
+The final requirement, "the reference solution passes every test case", needs real code execution. Without an engine the platform therefore:
 - defines the adapter `apps/api/src/modules/execution/execution.adapter.ts` (`ExecutionEngine.runReference()`); the default implementation reports `isAvailable() = false` and refuses to run;
 - keeps every reference solution at `validationStatus = PENDING` until a real engine reports a result; "Run validation" returns **202** with "Validation is pending… No result was produced.";
 - resets validation to PENDING whenever test cases or reference code change;
@@ -63,7 +65,7 @@ The final requirement, "the reference solution passes every test case", needs re
 
 Publishing policy:
 - **No engine (Module 3):** if every other check passes, the teacher may publish only by explicitly confirming (`acknowledgePendingValidation: true`, a checkbox in the UI). Without it the API returns `409 VALIDATION_PENDING_ACK`. The problem is stored with `publishedWithPendingValidation = true` and labelled "reference validation pending" everywhere teachers see it.
-- **Engine attached (Module 4):** the acknowledgement no longer helps; publishing requires every reference solution to be `PASSED` (`400 VALIDATION_REQUIRED` otherwise). This path is already tested with a test double registered through `setExecutionEngine()` (tests only, not in the app).
+- **Engine attached (Module 4):** the acknowledgement no longer helps; publishing requires every reference solution to be `PASSED` (`400 VALIDATION_REQUIRED` otherwise). In Module 4 this is the production path whenever Judge0 is configured and healthy.
 
 No code path in the application sets `PASSED` except a result returned by a registered engine.
 

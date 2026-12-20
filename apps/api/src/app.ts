@@ -30,15 +30,17 @@ export function createApp(opts: AppOptions = {}) {
   if (env.TRUST_PROXY) app.set("trust proxy", 1);
 
   app.use(helmet());
-  app.use(cors({ origin: corsOrigins, credentials: true, allowedHeaders: ["Content-Type", CSRF_HEADER] }));
+  app.use(cors({ origin: corsOrigins, credentials: true, allowedHeaders: ["Content-Type", CSRF_HEADER, "Idempotency-Key"] }));
   const json = express.json({ limit: "100kb" });
   // Authoring bodies (statements, test cases, source code) and test-case imports need more room.
   const authoringJson = express.json({ limit: "2mb" });
   const importJson = express.json({ limit: "8mb" });
+  const executionJson = express.json({ limit: "512kb" });
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/v1/users/import/")) return next(); // user CSV routes parse their own bodies
     if (/^\/api\/v1\/teacher\/problems\/[^/]+\/test-cases\/import$/.test(req.path)) return importJson(req, res, next);
     if (req.path.startsWith("/api/v1/teacher/")) return authoringJson(req, res, next);
+    if (req.path === "/api/v1/student/runs" || req.path === "/api/v1/student/submissions") return executionJson(req, res, next); // source code up to 100k chars
     return json(req, res, next);
   });
   app.use(cookieParser());

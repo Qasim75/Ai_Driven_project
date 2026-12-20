@@ -19,12 +19,21 @@ const ACTIVITY_LABEL: Record<string, string> = {
   "auth.invitation_accepted": "Accepted invitation", "auth.login_failed": "Failed sign-in attempt", "account.sessions_revoked": "Signed out other devices",
 };
 
-/** Contribution-style grid. Every cell is 0 until submissions exist (Module 4). */
+/** Contribution-style grid of graded submissions per day (UTC), last WEEKS weeks. */
 function ActivityGrid() {
+  const { data } = useApi<{ days: { date: string; count: number }[] }>(`/student/activity?weeks=${WEEKS}`);
+  const counts = new Map((data?.days ?? []).map((d) => [d.date, d.count]));
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  const start = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - (WEEKS * 7 - 1) * 86_400_000;
+  const shade = (n: number) => (n === 0 ? "bg-ink-raised" : n < 2 ? "bg-violet/30" : n < 4 ? "bg-violet/55" : n < 7 ? "bg-violet/80" : "bg-violet");
   return (
     <div className="overflow-x-auto">
-      <div className="grid w-max grid-flow-col grid-rows-7 gap-1" role="img" aria-label="Coding activity: no submissions yet">
-        {Array.from({ length: WEEKS * 7 }, (_, i) => <span key={i} className="h-3 w-3 rounded-[3px] bg-ink-raised" />)}
+      <div className="grid w-max grid-flow-col grid-rows-7 gap-1" role="img" aria-label={`Coding activity: ${total} submission${total === 1 ? "" : "s"} in the last ${WEEKS} weeks`}>
+        {Array.from({ length: WEEKS * 7 }, (_, i) => {
+          const date = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+          const n = counts.get(date) ?? 0;
+          return <span key={i} title={`${date}: ${n}`} className={`h-3 w-3 rounded-[3px] ${shade(n)}`} />;
+        })}
       </div>
     </div>
   );

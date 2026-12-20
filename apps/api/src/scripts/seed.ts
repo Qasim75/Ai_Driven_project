@@ -23,7 +23,7 @@ async function main() {
     { key: "platform.name", value: "Violet Nexus", description: "Display name of the platform" },
     { key: "registration.enabled", value: true, description: "Allow public student self-registration" },
     { key: "ai.enabled", value: false, description: "AI Judge on/off (Module: AI Judge)" },
-    { key: "execution.enabled", value: false, description: "Code execution on/off (Module: Execution)" },
+    { key: "execution.enabled", value: true, description: "Code execution (Run and Submit). Turn off to stop accepting new runs and submissions." },
   ];
   for (const s of settings) await prisma.platformSetting.upsert({ where: { key: s.key }, update: { description: s.description }, create: s });
 

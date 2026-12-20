@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Archive, CheckCircle2, CircleDashed, Code2, Copy, Eye, FileCode2, FileText, FlaskConical, Gauge, Info, ListChecks, Rocket, RotateCcw, Save, Settings2, Trash2, XCircle } from "lucide-react";
-import { DIFFICULTIES, LANGUAGE_INFO, LANGUAGES, problemCreateSchema, problemUpdateSchema, type Language } from "@vn/shared";
+import { DIFFICULTIES, LANGUAGE_INFO, LANGUAGES, problemCreateSchema, problemUpdateSchema, type Language, type OutputComparisonMode } from "@vn/shared";
 import { useApi } from "@/hooks/useApi";
 import { api, fieldErrors } from "@/lib/api";
 import { validate } from "@/lib/forms";
@@ -25,12 +25,12 @@ type TabKey = "details" | "statement" | "io" | "scoring" | "tests" | "starter" |
 type Form = {
   title: string; slug: string; difficulty: string; category: string; tags: string; statement: string; explanation: string; inputFormat: string; outputFormat: string; constraints: string;
   marks: number; scoringMode: "PARTIAL" | "ALL_OR_NOTHING"; timeLimitMs: number; memoryLimitMb: number; maxOutputKb: number; stopOnFirstFailure: boolean;
-  enabledLanguages: Language[]; teacherNotes: string; isShared: boolean; practiceEnabled: boolean;
+  outputComparison: OutputComparisonMode; enabledLanguages: Language[]; teacherNotes: string; isShared: boolean; practiceEnabled: boolean;
 };
 const toForm = (p: ProblemDetail): Form => ({
   title: p.title, slug: p.slug, difficulty: p.difficulty, category: p.category ?? "", tags: p.tags.join(", "), statement: p.statement, explanation: p.explanation ?? "",
   inputFormat: p.inputFormat, outputFormat: p.outputFormat, constraints: p.constraints, marks: p.marks, scoringMode: p.scoringMode, timeLimitMs: p.timeLimitMs,
-  memoryLimitMb: p.memoryLimitMb, maxOutputKb: p.maxOutputKb, stopOnFirstFailure: p.stopOnFirstFailure, enabledLanguages: p.enabledLanguages,
+  memoryLimitMb: p.memoryLimitMb, maxOutputKb: p.maxOutputKb, stopOnFirstFailure: p.stopOnFirstFailure, outputComparison: p.outputComparison ?? "TRAILING_WHITESPACE", enabledLanguages: p.enabledLanguages,
   teacherNotes: p.teacherNotes ?? "", isShared: p.isShared, practiceEnabled: p.practiceEnabled,
 });
 /** Form → API body (only changed fields). */
@@ -38,7 +38,7 @@ function diff(f: Form, p: ProblemDetail) {
   const now: Record<string, unknown> = {
     title: f.title, slug: f.slug, difficulty: f.difficulty, category: f.category.trim() || null, tags: f.tags.split(",").map((t) => t.trim()).filter(Boolean),
     statement: f.statement, explanation: f.explanation.trim() || null, inputFormat: f.inputFormat, outputFormat: f.outputFormat, constraints: f.constraints,
-    marks: f.marks, scoringMode: f.scoringMode, timeLimitMs: f.timeLimitMs, memoryLimitMb: f.memoryLimitMb, maxOutputKb: f.maxOutputKb, stopOnFirstFailure: f.stopOnFirstFailure,
+    marks: f.marks, scoringMode: f.scoringMode, timeLimitMs: f.timeLimitMs, memoryLimitMb: f.memoryLimitMb, maxOutputKb: f.maxOutputKb, stopOnFirstFailure: f.stopOnFirstFailure, outputComparison: f.outputComparison,
     enabledLanguages: f.enabledLanguages, teacherNotes: f.teacherNotes.trim() || null, isShared: f.isShared, practiceEnabled: f.practiceEnabled,
   };
   const before: Record<string, unknown> = { ...p, category: p.category, explanation: p.explanation, teacherNotes: p.teacherNotes };
@@ -226,14 +226,17 @@ export function ProblemEditorPage() {
               </div>
               <div><p className="mb-2 text-sm font-medium">On a failed test case</p>
                 <Segmented label="Failure behaviour" value={form.stopOnFirstFailure ? "stop" : "all"} onChange={(v) => !locked && set({ stopOnFirstFailure: v === "stop" })} options={[{ value: "all", label: "Run all tests" }, { value: "stop", label: "Stop at first failure" }]} /></div>
-              <p className="flex items-start gap-2 text-xs text-text-muted"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />Limits are stored now and enforced by the execution engine in Module 4.</p>
+              <div><p className="mb-2 text-sm font-medium">Output comparison</p>
+                <Segmented label="Output comparison" value={form.outputComparison} onChange={(v) => !locked && set({ outputComparison: v })} options={[{ value: "TRAILING_WHITESPACE", label: "Ignore trailing spaces" }, { value: "EXACT", label: "Exact" }, { value: "TOKENS", label: "Tokens" }]} />
+                <p className="mt-2 text-xs text-text-muted">{form.outputComparison === "EXACT" ? "Output must match byte for byte (line endings normalised)." : form.outputComparison === "TOKENS" ? "Compares whitespace-separated tokens; spacing and line breaks don't matter." : "Ignores spaces at line ends and trailing blank lines; everything else must match."}</p></div>
+              <p className="flex items-start gap-2 text-xs text-text-muted"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />Enforced by the Judge0 sandbox. Changing limits, comparison or languages resets reference validation to pending.</p>
             </div>
           </fieldset>
         )}
 
         {tab === "tests" && <TestCaseManager problemId={p.id} cases={p.testCases} locked={locked} onChange={reload} />}
         {tab === "starter" && <StarterCodePanel problemId={p.id} languages={p.enabledLanguages} starters={p.starterCodes} locked={locked} onSaved={reload} />}
-        {tab === "reference" && <ReferencePanel problemId={p.id} languages={p.enabledLanguages} refs={p.referenceSolutions} locked={locked} onSaved={reload} />}
+        {tab === "reference" && <ReferencePanel problemId={p.id} languages={p.enabledLanguages} refs={p.referenceSolutions} locked={locked} onSaved={reload} pendingPublished={p.publishedWithPendingValidation} />}
 
         {tab === "preview" && (
           <div>
@@ -264,7 +267,7 @@ export function ProblemEditorPage() {
                 r.ready ? <Button className="w-full" onClick={() => lifecycle("publish")}><Rocket className="h-4 w-4" />Publish</Button>
                 : r.readyExceptValidation && !r.engineAvailable ? (
                   <div className="space-y-3 rounded-xl border border-warn/30 bg-warn/5 p-4">
-                    <p className="text-sm">Everything is ready except reference validation, which needs the execution engine (Module 4). Nothing has been run, so nothing has passed.</p>
+                    <p className="text-sm">Everything is ready except reference validation, and the execution engine is unavailable right now. Nothing has been run, so nothing has passed. You can publish now and validate later from the Reference tab.</p>
                     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4 accent-violet" checked={ack} onChange={(e) => setAck(e.target.checked)} />I understand the reference solution has not been validated, and the problem will be marked “validation pending”.</label>
                     <Button className="w-full" disabled={!ack} onClick={() => lifecycle("publish")}><Rocket className="h-4 w-4" />Publish with validation pending</Button>
                   </div>

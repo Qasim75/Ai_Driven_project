@@ -19,7 +19,7 @@ API: `/api/v1/teacher/tests/*` (TEACHER, ADMIN). Tests are private to their crea
 | Access password | Optional; stored as an **Argon2id hash**, never returned (API exposes only `hasPassword`) |
 | Status | DRAFT → PUBLISHED → ARCHIVED |
 
-Scoring, penalties and submission limits are stored now and applied by the grading pipeline in Module 4.
+Scoring, penalties and submission limits are applied by the Module 4 grading pipeline (SCORING_DOCUMENTATION.md); teachers see scores in the test's **Results** tab.
 
 ## Problems
 `PUT /teacher/tests/:id/problems` replaces the list in one call: add, remove, order (array order) and marks per problem (default = the problem's marks). Allowed problems: your own non-archived problems, or published question-bank problems. Duplicates in one test are rejected. `test_problems.problemId` is `RESTRICT`, so a problem in a test can't be deleted.

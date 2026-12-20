@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { CircleDashed, CheckCircle2, Play, Save, XCircle } from "lucide-react";
+import { CircleDashed, CheckCircle2, History, Loader2, Play, Save, XCircle } from "lucide-react";
 import { LANGUAGE_INFO, type Language } from "@vn/shared";
-import type { ReferenceDto, StarterDto } from "@/lib/types";
+import type { ReferenceDto, StarterDto, ValidationHistoryItem } from "@/lib/types";
+import { usePolling } from "@/hooks/usePolling";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -78,24 +79,31 @@ export function StarterCodePanel({ problemId, languages, starters, locked, onSav
 
 const VALIDATION = {
   PENDING: { icon: CircleDashed, cls: "text-warn", label: "Validation pending" },
+  RUNNING: { icon: Loader2, cls: "text-violet-lav", label: "Validating…" },
   PASSED: { icon: CheckCircle2, cls: "text-ok", label: "Passed all test cases" },
   FAILED: { icon: XCircle, cls: "text-bad", label: "Failed validation" },
 };
 
-export function ReferencePanel({ problemId, languages, refs, locked, onSaved }: { problemId: string; languages: Language[]; refs: ReferenceDto[]; locked: boolean; onSaved: () => void }) {
+export function ReferencePanel({ problemId, languages, refs, locked, onSaved, pendingPublished }: { problemId: string; languages: Language[]; refs: ReferenceDto[]; locked: boolean; onSaved: () => void; pendingPublished?: boolean }) {
   const toast = useToast();
   const [lang, setLang] = useState<Language>(refs[0]?.language ?? languages[0] ?? "PYTHON");
   const existing = refs.find((r) => r.language === lang);
   const [code, setCode] = useState(existing?.sourceCode ?? "");
   const [busy, setBusy] = useState<string | null>(null);
+  const [history, setHistory] = useState<ValidationHistoryItem[] | null>(null);
   useEffect(() => { setCode(refs.find((r) => r.language === lang)?.sourceCode ?? ""); }, [lang, refs]);
+  const running = refs.some((r) => r.validationStatus === "RUNNING");
+  // While the worker validates, refresh the problem so the status updates without a manual reload.
+  usePolling(running, () => onSaved(), 1500);
+  const loadHistory = () => api<{ items: ValidationHistoryItem[] }>(`/teacher/problems/${problemId}/reference-solutions/validations`).then((r) => setHistory(r.items)).catch(() => setHistory([]));
+  useEffect(() => { if (history !== null && !running) void loadHistory(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [running]);
 
   async function save() {
     setBusy("save");
     try {
       if (existing) await api(`/teacher/reference-solutions/${existing.id}`, { method: "PATCH", json: { sourceCode: code } });
       else await api(`/teacher/problems/${problemId}/reference-solutions`, { method: "POST", json: { language: lang, sourceCode: code } });
-      toast(`${LANGUAGE_INFO[lang].label} reference solution saved.`); onSaved();
+      toast(`${LANGUAGE_INFO[lang].label} reference solution saved. Validation was reset to pending.`); onSaved();
     } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(null); }
   }
   async function validateRefs() {
@@ -106,20 +114,51 @@ export function ReferencePanel({ problemId, languages, refs, locked, onSaved }: 
     } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(null); }
   }
   const st = existing ? VALIDATION[existing.validationStatus] : null;
+  const details = existing?.validationDetails ?? null;
 
   return (
     <div className="space-y-4">
-      <Notice tone="info">Reference solutions are visible only to you and administrators. Before publishing, the platform must run them against every test case. That needs the execution engine, which arrives in Module 4; until then validation stays <strong>pending</strong> and is never reported as passed.</Notice>
+      <Notice tone="info">Reference solutions are visible only to you and administrators, and are never sent to students or to any AI service. Before publishing, the execution engine runs each one against every test case; it is marked <strong>passed</strong> only if all cases pass. If the engine is unavailable, validation stays <strong>pending</strong>.</Notice>
+      {pendingPublished && <Notice tone="warn">This problem was published while validation was pending. Run validation now; the warning clears once every reference solution passes.</Notice>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <LangTabs langs={languages} value={lang} onChange={setLang} mark={(l) => (refs.some((r) => r.language === l) ? "ok" : undefined)} />
-        {st && <span className={cn("flex items-center gap-1.5 text-sm", st.cls)}><st.icon className="h-4 w-4" aria-hidden />{st.label}</span>}
+        {st && <span className={cn("flex items-center gap-1.5 text-sm", st.cls)} data-testid="validation-status"><st.icon className={cn("h-4 w-4", existing?.validationStatus === "RUNNING" && "animate-spin")} aria-hidden />{st.label}</span>}
       </div>
-      {existing?.validationMessage && <p className="text-xs text-text-muted">{existing.validationMessage}</p>}
+      {existing?.validationMessage && <p className="text-xs text-text-muted">{existing.validationMessage}{existing.validatedAt && ` · ${new Date(existing.validatedAt).toLocaleString()}`}</p>}
+      {details && details.length > 0 && (
+        <div className="flex flex-wrap gap-1" aria-label="Latest validation by test case">
+          {details.map((d) => (
+            <span key={d.order} title={`Case ${d.order}${d.isHidden ? " (hidden)" : ""}: ${d.verdict}${d.timeMs !== null ? `, ${d.timeMs} ms` : ""}`}
+              className={cn("rounded px-1.5 py-0.5 font-mono text-[10px]", d.verdict === "PASSED" ? "bg-ok/15 text-ok" : d.verdict === "SKIPPED" ? "bg-ink-raised text-text-muted" : "bg-bad/15 text-bad")}>
+              {d.isHidden ? "H" : "P"}{d.order}
+            </span>
+          ))}
+        </div>
+      )}
       <LazyCodeEditor language={lang} value={code} onChange={setCode} readOnly={locked} height="340px" ariaLabel={`${LANGUAGE_INFO[lang].label} reference solution`} />
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={validateRefs} loading={busy === "validate"} disabled={!refs.length}><Play className="h-4 w-4" />Run validation</Button>
+        <Button variant="ghost" onClick={() => void loadHistory()}><History className="h-4 w-4" />Validation history</Button>
+        <Button variant="secondary" onClick={validateRefs} loading={busy === "validate"} disabled={!refs.length || running}><Play className="h-4 w-4" />{refs.some((r) => r.validationStatus !== "PENDING") ? "Re-run validation" : "Run validation"}</Button>
         {!locked && <Button onClick={save} loading={busy === "save"} disabled={!code.trim() || code === existing?.sourceCode}><Save className="h-4 w-4" />{existing ? "Save changes" : "Save reference solution"}</Button>}
       </div>
+      {history && (
+        <div className="rounded-xl border border-ink-line">
+          <p className="border-b border-ink-line px-3 py-2 text-sm font-medium">Validation history</p>
+          {history.length === 0 ? <p className="px-3 py-3 text-sm text-text-muted">No validation runs yet.</p> : (
+            <ul className="divide-y divide-ink-line text-sm">
+              {history.map((h) => (
+                <li key={h.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                  <span className={cn("font-mono text-xs", h.status === "PASSED" ? "text-ok" : h.status === "FAILED" ? "text-bad" : "text-warn")}>{h.status}</span>
+                  <span className="font-mono text-xs">{LANGUAGE_INFO[h.language].label}</span>
+                  <span className="font-mono text-xs">{h.passedCount}/{h.totalCount}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-text-muted">{h.message}</span>
+                  <span className="text-xs text-text-muted">{h.triggeredBy ?? "system"} · {new Date(h.createdAt).toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

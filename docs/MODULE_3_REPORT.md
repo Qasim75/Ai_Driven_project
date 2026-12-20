@@ -105,3 +105,5 @@ cp .env.example .env && docker compose up --build
 4. Add `TestAttempt` (start time, per-student deadline from `durationMinutes`, capped by `endsAt`), `Submission` and `SubmissionResult` tables referencing `test_assignments`, `problems` and `users` with RESTRICT.
 5. Scoring service: weights (partial) / all-or-nothing, best or last submission, wrong-attempt penalty, `maxSubmissionsPerProblem`.
 6. Enable Run/Submit in `WorkspacePage` (it already loads starter code via `?problem=`); hidden-case results must be reported to students as pass/fail counts only, never inputs or outputs.
+
+> **Correction (Module 4):** this report says the sandbox had no Docker daemon. A daemon could in fact be started; the real blocker was that Docker Hub is unreachable from the sandbox, so no images could be pulled. The Docker run remains unverified. See AI_USAGE_LOG.md, entry 4.

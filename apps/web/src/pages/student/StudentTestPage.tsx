@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ConfirmDialog } from "@/components/ui/confirm";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarClock, Clock, Lock, Timer } from "lucide-react";
 import { LANGUAGE_INFO } from "@vn/shared";
 import { useApi } from "@/hooks/useApi";
+import { useServerCountdown } from "@/hooks/useServerClock";
 import { api } from "@/lib/api";
-import type { StudentProblemItem, StudentTest } from "@/lib/types";
+import type { AttemptDto, StudentProblemItem, StudentTest } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -15,25 +17,26 @@ import { DifficultyBadge, WindowBadge, fmtDateTime } from "@/components/problems
 
 type Data = { test: StudentTest; problems: (StudentProblemItem & { order: number })[]; serverTime: string };
 
-/** Countdown based on the server's clock (offset measured once), not the student's device time. */
-function useServerCountdown(target: string | undefined, serverTime: string | undefined) {
-  const [now, setNow] = useState(Date.now());
-  const [offset, setOffset] = useState(0);
-  useEffect(() => { if (serverTime) setOffset(new Date(serverTime).getTime() - Date.now()); }, [serverTime]);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  if (!target) return null;
-  const ms = new Date(target).getTime() - (now + offset);
-  if (ms <= 0) return null;
-  const h = Math.floor(ms / 3600_000), m = Math.floor((ms % 3600_000) / 60_000), s = Math.floor((ms % 60_000) / 1000);
-  return `${h > 0 ? `${h}h ` : ""}${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
-}
-
 export function StudentTestPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
   const { data, error, loading, reload } = useApi<Data>(`/student/tests/${id}`);
   const [password, setPassword] = useState(""); const [joinError, setJoinError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const t = data?.test;
+  const joinedNow = t?.assignment.status === "JOINED";
+  const att = useApi<{ attempt: AttemptDto | null; serverTime: string }>(joinedNow ? `/student/tests/${id}/attempt` : null);
+  const attempt = att.data?.attempt ?? null;
+  const personal = useServerCountdown(attempt?.status === "IN_PROGRESS" ? attempt.deadlineAt : undefined, att.data?.serverTime);
+  const [finishing, setFinishing] = useState(false);
+  async function startAttempt() {
+    setBusy(true);
+    try { await api(`/student/tests/${id}/attempt`, { method: "POST" }); att.reload(); }
+    catch (err) { toast((err as Error).message, "error"); } finally { setBusy(false); }
+  }
+  async function finishAttempt() {
+    try { await api(`/student/tests/${id}/attempt/finish`, { method: "POST" }); toast("Test finished. Your submissions are final."); att.reload(); }
+    catch (err) { toast((err as Error).message, "error"); } finally { setFinishing(false); }
+  }
   const countdown = useServerCountdown(t?.windowState === "UPCOMING" ? t.startsAt : t?.windowState === "OPEN" ? t.endsAt : undefined, data?.serverTime);
   useEffect(() => { if (t && countdown === null && t.windowState === "UPCOMING") { const x = setTimeout(reload, 1500); return () => clearTimeout(x); } }, [countdown, t, reload]);
 
@@ -80,22 +83,41 @@ export function StudentTestPage() {
       {!joined && t.windowState === "CLOSED" && <Notice tone="warn">This test has closed.</Notice>}
 
       {joined && (
+        <section aria-label="Your attempt" className="flex flex-wrap items-center gap-4 rounded-2xl border border-ink-line bg-ink-surface/60 p-5">
+          {!attempt ? (
+            t.windowState === "OPEN" ? <>
+              <div className="min-w-0 flex-1"><p className="font-medium">Start when you're ready</p><p className="text-sm text-text-muted">You'll have {t.durationMinutes} minutes (or until the test closes, whichever comes first). The timer keeps running if you close the page.</p></div>
+              <Button onClick={startAttempt} loading={busy}><Timer className="h-4 w-4" />Start test</Button>
+            </> : <p className="text-sm text-text-muted">You didn't start this test.</p>
+          ) : <>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{attempt.status === "IN_PROGRESS" && personal ? <>Time left: <span className="font-mono text-violet-lav" data-testid="personal-timer">{personal}</span></> : attempt.status === "COMPLETED" ? "You finished this test" : "Your time is up"}</p>
+              <p className="text-sm text-text-muted">Score so far: <span className="font-mono text-text">{attempt.totalScore}</span> / {attempt.totalMarks}</p>
+            </div>
+            {attempt.status === "IN_PROGRESS" && personal && <Button variant="secondary" onClick={() => setFinishing(true)}>Finish test</Button>}
+          </>}
+        </section>
+      )}
+
+      {joined && (
         <section aria-label="Problems" className="space-y-3">
           <h2 className="text-lg font-medium">Problems</h2>
           {data!.problems.length === 0 ? <p className="text-sm text-text-muted">Problems appear here when the test opens.</p> : (
             <ol className="space-y-2">
-              {data!.problems.map((p, i) => (
+              {data!.problems.map((p, i) => {
+                const sc = attempt?.problems.find((x) => x.problemId === p.id);
+                return (
                 <li key={p.id}><Link to={`/student/problems/${p.id}?testId=${t.id}`} className="flex items-center gap-4 rounded-xl border border-ink-line bg-ink-surface/60 px-4 py-3 transition-colors hover:border-violet/50">
                   <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink-raised font-mono text-sm text-violet-lav">{String.fromCharCode(65 + i)}</span>
                   <span className="min-w-0 flex-1 truncate font-medium">{p.title}</span>
-                  <DifficultyBadge d={p.difficulty} /><span className="font-mono text-xs text-text-muted">{p.marks} marks</span><ArrowRight className="h-4 w-4 text-text-muted" />
+                  <DifficultyBadge d={p.difficulty} /><span className="font-mono text-xs text-text-muted">{sc ? `${sc.score} / ` : ""}{p.marks} marks</span><ArrowRight className="h-4 w-4 text-text-muted" />
                 </Link></li>
-              ))}
+              ); })}
             </ol>
           )}
-          <p className="text-xs text-text-muted">Running and submitting code arrives with the execution engine (Module 4).</p>
         </section>
       )}
+      <ConfirmDialog open={finishing} onClose={() => setFinishing(false)} onConfirm={finishAttempt} title="Finish the test?" confirmLabel="Finish test">Your submissions so far are final and you won't be able to submit again.</ConfirmDialog>
     </div>
   );
 }

@@ -99,6 +99,37 @@ All non-GET requests need header **`X-VN-CSRF: 1`**. Body limits: 100 kB by defa
 | GET | `/problems` | – | `{items}` (practice + joined opened tests) |
 | GET | `/problems/:id` | `testId?` | `{problem}` (student serializer); 404 if not authorized |
 
+### Student execution (Module 4): STUDENT
+Runs and submissions require the execution engine to be available (otherwise 503 `EXECUTION_UNAVAILABLE`, nothing recorded). Body limit 512 KB. Results arrive asynchronously: poll the `GET` endpoints until `status` is no longer `QUEUED`/`RUNNING`.
+
+| Method | Path | Body / query | Response |
+|---|---|---|---|
+| POST | `/runs` | `{language, sourceCode, stdin?, problemId?, testId?}` | 202 `{run}`; never graded. 429 `TOO_MANY_PENDING` / `RATE_LIMITED`; 503 `EXECUTION_DISABLED` / `EXECUTION_UNAVAILABLE` / `QUEUE_FULL` / `QUEUE_UNAVAILABLE` |
+| GET | `/runs/:id` | – | `{run: {id, status, stdin, stdout, stderr, compileOutput, executionTimeMs, memoryKb, exitCode, …}}`; 404 if not yours |
+| DELETE | `/runs/:id` | – | cancel while `QUEUED` → `{run}` (CANCELLED); 409 `NOT_CANCELLABLE` |
+| POST | `/submissions` | header `Idempotency-Key` (8–64 chars, optional but sent by the UI); `{problemId, language, sourceCode, testId?}` | 202 `{submission}`; duplicate key → 200 `{submission, duplicate: true}`. 404 no access; 400 language not allowed; 409 `ATTEMPT_REQUIRED` / `ATTEMPT_FINISHED` / `DEADLINE_PASSED` / `TEST_CLOSED` / `SUBMISSION_LIMIT` |
+| GET | `/submissions` | `problemId?, testId?, page, pageSize≤50` | `{items: SubmissionSummary[], total}` (own only) |
+| GET | `/submissions/:id` | – | `{submission}` with `results[]`: hidden cases `{ordinal, hidden: true, status, executionTimeMs, memoryKb}` only; public cases add `input, expectedOutput, description, actualOutput` |
+| GET | `/activity` | `weeks≤52` | `{days: [{date, count, accepted}]}` |
+| GET | `/tests/:id/attempt` | – | `{attempt \| null, serverTime}`; attempt = `{startedAt, deadlineAt, status (IN_PROGRESS/COMPLETED/EXPIRED), remainingMs, totalScore, totalMarks, problems[{problemId, marks, score, gradedSubmissions, wrongAttempts}], maxSubmissionsPerProblem}` |
+| POST | `/tests/:id/attempt` | – | start (201) or resume (200, `resumed: true`); 409 `NOT_JOINED` / `TEST_NOT_OPEN` |
+| POST | `/tests/:id/attempt/finish` | – | `{attempt}` (COMPLETED) |
+
+`SubmissionSummary` = `{id, problemId, testId, attemptNumber, language, status, passedCount, totalCount, score, totalMarks, penaltyPercent, executionTimeMs, memoryKb, submittedAt, completedAt}`. Statuses: `QUEUED, RUNNING, ACCEPTED, WRONG_ANSWER, COMPILATION_ERROR, RUNTIME_ERROR, TIME_LIMIT_EXCEEDED, MEMORY_LIMIT_EXCEEDED, OUTPUT_LIMIT_EXCEEDED, INTERNAL_ERROR, CANCELLED`. Judge0 tokens and raw responses are never returned.
+
+### Teacher results and validation (Module 4): TEACHER (own) / ADMIN (all)
+| Method | Path | Response |
+|---|---|---|
+| POST | `/teacher/problems/:id/reference-solutions/validate` | engine unavailable → 202 `{engineAvailable: false}` (stays PENDING); engine available → 202 `{queued: true}` (references set RUNNING; poll the problem) |
+| GET | `/teacher/problems/:id/reference-solutions/validations` | `{items: [{language, status, message, passedCount, totalCount, details, triggeredBy, createdAt}]}` (latest 20) |
+| GET | `/teacher/problems?pendingValidation=true` | published problems whose validation is still pending |
+| GET | `/teacher/tests/:id/results` | `{problems, totalMarks, rows: [{student, assignmentStatus, attempt, scores[], total, submissions}]}` |
+| GET | `/teacher/tests/:id/submissions` | `studentId?, problemId?` → `{items}` |
+| GET | `/teacher/problems/:id/submissions` | `{items}` |
+| GET | `/teacher/submissions/:id` | full detail incl. source code and per-case verdicts with weights (no Judge0 data) |
+
+`PATCH /teacher/problems/:id` now accepts `outputComparison` (`TRAILING_WHITESPACE` \| `EXACT` \| `TOKENS`); changing it, the limits or the languages resets reference validation to PENDING.
+
 ## User management (`/users`) — ADMIN
 | Method | Path | Body / query | Response |
 |---|---|---|---|
@@ -120,7 +151,10 @@ All non-GET requests need header **`X-VN-CSRF: 1`**. Body limits: 100 kB by defa
 |---|---|---|
 | GET | `/overview` | `{users, activeSessions, recentAudit}` |
 | GET | `/settings` | `{items}` |
-| PATCH | `/settings/:key` | `{setting}` |
+| PATCH | `/settings/:key` | `{setting}` (`execution.enabled` is the code-execution kill switch) |
+| GET | `/execution` | `{configured, engine, available, languages: [{language, judge0Id, ok, installedName, problem}], queue: {waiting, active, delayed, failed, completed} \| null, workers}` |
+
+`GET /health` now includes `services.execution` (`up`/`down`) when `JUDGE0_URL` is configured; it doesn't affect the overall status.
 
 ## Error codes
-`VALIDATION_ERROR`, `INVALID_JSON`, `BAD_REQUEST`, `PROBLEM_LOCKED`, `PROBLEM_PUBLISHED`, `PROBLEM_IN_USE`, `NOT_READY`, `VALIDATION_REQUIRED`, `VALIDATION_PENDING_ACK`, `INVALID_IMPORT`, `INVALID_PROBLEMS`, `TEST_LOCKED`, `TEST_STARTED`, `ALREADY_ASSIGNED`, `ALREADY_JOINED`, `TEST_NOT_OPEN`, `TEST_CLOSED`, `INVALID_TEST_PASSWORD`, `INVALID_ACCESS_CODE`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `INVALID_TOKEN`, `EMAIL_NOT_VERIFIED`, `ACCOUNT_DISABLED`, `WRONG_PORTAL`, `ACCOUNT_LOCKED`, `RATE_LIMITED`, `INTERNAL_ERROR`.
+`VALIDATION_ERROR`, `INVALID_JSON`, `BAD_REQUEST`, `PROBLEM_LOCKED`, `PROBLEM_PUBLISHED`, `PROBLEM_IN_USE`, `NOT_READY`, `VALIDATION_REQUIRED`, `VALIDATION_PENDING_ACK`, `INVALID_IMPORT`, `INVALID_PROBLEMS`, `TEST_LOCKED`, `TEST_STARTED`, `ALREADY_ASSIGNED`, `ALREADY_JOINED`, `TEST_NOT_OPEN`, `TEST_CLOSED`, `INVALID_TEST_PASSWORD`, `INVALID_ACCESS_CODE`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `INVALID_TOKEN`, `EMAIL_NOT_VERIFIED`, `ACCOUNT_DISABLED`, `WRONG_PORTAL`, `ACCOUNT_LOCKED`, `RATE_LIMITED`, `INTERNAL_ERROR`, and from Module 4: `EXECUTION_UNAVAILABLE`, `EXECUTION_DISABLED`, `QUEUE_FULL`, `QUEUE_UNAVAILABLE`, `TOO_MANY_PENDING`, `NOT_CANCELLABLE`, `ATTEMPT_REQUIRED`, `ATTEMPT_FINISHED`, `DEADLINE_PASSED`, `SUBMISSION_LIMIT`, `NOT_JOINED`, `PAYLOAD_TOO_LARGE`.

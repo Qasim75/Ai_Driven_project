@@ -27,4 +27,4 @@ Never included: hidden test cases (excluded **in the database query** with `isHi
 - The production JavaScript bundle and the API log were searched for the e2e sentinel strings: 0 matches.
 
 ## Workspace integration point (Module 4)
-`/student/workspace?problem=<id>&testId=<id>&lang=PYTHON` loads the problem through the same student endpoint and fills Monaco (now bundled locally, no CDN) with the starter code per language. Run/Submit stay disabled until the execution engine exists.
+`/student/workspace?problem=<id>&testId=<id>&lang=PYTHON` loads the problem through the same student endpoint and fills Monaco (now bundled locally, no CDN) with the starter code per language. Module 4 enables Run (custom input) and Submit (graded) here, with polling, history and the attempt timer; see EXECUTION_ENGINE_DOCUMENTATION.md.

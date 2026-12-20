@@ -11,6 +11,14 @@ export const outbox: (MailMessage & { from: string })[] = [];
 setMailTransport({ sendMail: async (m) => { outbox.push(m); } });
 
 export async function resetDb() {
+  // Destructive: refuse anything but a *_test database (protects a dev DB if DATABASE_URL leaks into the test run).
+  const db = new URL(process.env.DATABASE_URL!).pathname;
+  if (!db.endsWith("_test")) throw new Error(`Refusing to wipe ${db}: test database names must end in _test`);
+  // Module 4 tables reference attempts/problems/users with RESTRICT, so they go first.
+  await prisma.testProblemScore.deleteMany();
+  await prisma.submission.deleteMany(); // cascades to submission_results
+  await prisma.testAttempt.deleteMany();
+  await prisma.codeRun.deleteMany();
   // Module 3 tables reference users with RESTRICT, so they go first.
   await prisma.testAssignment.deleteMany();
   await prisma.testProblem.deleteMany();

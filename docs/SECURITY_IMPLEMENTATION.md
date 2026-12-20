@@ -58,7 +58,22 @@ Automated: `apps/api/tests/security.test.ts` (rate limit returns 429 after the l
 | Honest validation | No code path sets `PASSED` without a registered execution engine | `problems.test.ts` (pending without engine, pass/fail through a test double) |
 | Logs | Request logs contain no bodies; e2e sentinel strings never appear in the API log | grep (0 hits) |
 
+## Module 4 additions (execution)
+| Area | Implementation | Evidence |
+|---|---|---|
+| Sandboxed execution only | Code runs only in Judge0's isolate sandbox. The API/worker never use `child_process`, `eval` or a shell on submitted code. | `grep -rn "child_process\|eval(" apps/api/src apps/worker/src packages/execution/src` → 0 hits |
+| Judge0 isolation | No published port; `judge0-db`/`judge0-redis` on an `internal: true` network; API token required (`X-Auth-Token`); network, callbacks, compiler options, CLI args, additional files disabled; per-submission CPU/wall/memory/process/file-size limits; only the two Judge0 containers are privileged | `docker-compose.yml` (validated with `docker compose config`; **not run**) |
+| Hidden data | Expected outputs never sent to Judge0 (comparison in our code); hidden program output never stored; student serializers allowlist hidden results to ordinal/status/time/memory; reference solutions and hidden cases are never sent to students or any external LLM | `execution.test.ts`: sentinel checks on submit/list/detail/attempt responses, exact key-set assertion for hidden results, `expected_output` absent from every Judge0 request, DB check that hidden `stdoutPreview` is null; e2e capture of every student API response + HTML (0 leaks) |
+| Authorization | Students see only their own runs/submissions (404 otherwise); problem/test access re-checked on every run/submit (assignment JOINED, published, attempt in progress, deadline, language); teacher result endpoints owner-or-admin | `execution.test.ts` (other student 404, unjoined 404, other teacher 404, student → teacher 403) |
+| Abuse limits | per-user rate limits, pending-job caps, queue size cap, 512 KB body limit (413), source/stdin size limits, admin kill switch | `execution.test.ts` (429 pending, 413, kill switch) |
+| Integrity | idempotency key + deterministic job ids; conditional claims; transactional result writes; attempt row lock for limits and score recompute; server-time deadlines | worker + API tests (duplicate jobs, concurrent completions, deadline) |
+| Honest states | Engine unavailable → 503 and nothing recorded; infra failure → INTERNAL_ERROR (not counted) or validation PENDING; never PASSED without a full successful run | tests for each path |
+| Logs | ids, verdicts and timings only: no code, stdin/stdout, hidden data, tokens | code review of all `log.*` calls in the worker/API execution modules |
+| Errors | body-parser "too large" now returns 413 instead of a generic 500 (gap found by a new test) | `execution.test.ts` |
+
 ### Known limitations
+- Real Judge0 execution, the Docker run and the cgroup setup are unverified in the development environment (see MODULE_4_REPORT.md).
+- The memory-limit verdict uses a heuristic (Judge0 1.13 has no MLE status).
 - Student-group assignment isn't available (no group model yet).
 - Rate limits use the in-memory store (per instance).
 - Publishing with acknowledged pending validation is a deliberate Module 3 policy; it switches off automatically when an execution engine is registered.

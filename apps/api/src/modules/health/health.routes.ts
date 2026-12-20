@@ -2,6 +2,8 @@ import { Router } from "express";
 import type { HealthReport } from "@vn/shared";
 import { prisma } from "../../lib/prisma";
 import { redis } from "../../lib/redis";
+import { env } from "../../config/env";
+import { getExecutionEngine } from "../execution/execution.adapter";
 
 export const healthRouter = Router();
 
@@ -21,7 +23,8 @@ healthRouter.get("/", async (_req, res) => {
     status: database.status === "up" && cache.status === "up" ? "ok" : "degraded",
     uptimeSeconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
-    services: { database, redis: cache },
+    // Execution is reported only when configured; it doesn't change the overall API status (Run/Submit return 503 on their own).
+    services: { database, redis: cache, ...(env.JUDGE0_URL ? { execution: { status: getExecutionEngine().isAvailable() ? ("up" as const) : ("down" as const) } } : {}) },
   };
   res.status(report.status === "ok" ? 200 : 503).json(report);
 });

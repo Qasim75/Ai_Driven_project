@@ -1,12 +1,9 @@
 # Background jobs (BullMQ)
 
-Prepared, not active. Planned queues, all on the shared Redis connection in `src/lib/redis.ts`
-(already created with `maxRetriesPerRequest: null`, which BullMQ needs):
+| Queue | Producer | Consumer | Module | Status |
+|---|---|---|---|---|
+| `execution` | `modules/execution/queue.ts` (runs, submissions, reference validation) | `apps/worker` → Judge0 | 4 | **active** |
+| `ai-judge` | submissions | AI judge worker | 5 | planned |
+| `email` | auth | email worker → SMTP | 7 | planned (email is in-process today) |
 
-| Queue | Producer | Consumer (separate worker process) | Module |
-|---|---|---|---|
-| `execution` | submissions | execution worker → Judge0 | 4 |
-| `ai-judge` | submissions | AI judge worker | 5 |
-| `email` | auth | email worker → SMTP | 2 |
-
-`bullmq` is added as a dependency in the module that first uses it, to avoid an unused dependency now.
+The job contract (`ExecutionJob`, job ids, retry options) lives in `packages/execution/src/queue.ts` so the API and the worker can't drift. Queue keys use the `EXECUTION_QUEUE_PREFIX` (default `vn`; tests use `vntest`).

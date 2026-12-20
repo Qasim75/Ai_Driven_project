@@ -86,3 +86,5 @@ See README.md → "Quick start" and "Local development". E2E: start Mailpit, API
 
 ## 16. Next module
 Module 3, problems and test cases: `Problem`, `TestCase` (visible/hidden), `Test`/`TestAssignment` models with `onDelete: Restrict` to users; teacher CRUD under `/api/v1/teacher/problems`; enable the "Problems" and "Tests" items in the teacher rail; student problem list. Also bundle Monaco locally.
+
+> **Correction (Module 4):** this report says the sandbox had no Docker daemon. A daemon could in fact be started; the real blocker was that Docker Hub is unreachable from the sandbox, so no images could be pulled. The Docker run remains unverified. See AI_USAGE_LOG.md, entry 4.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Archive, CheckCircle2, Copy, KeyRound, ListOrdered, Lock, Plus, RefreshCw, Rocket, Save, Search, Settings2, Trash2, UserPlus, Users, X } from "lucide-react";
+import { BarChart3, ArrowDown, ArrowLeft, ArrowUp, Archive, CheckCircle2, Copy, KeyRound, ListOrdered, Lock, Plus, RefreshCw, Rocket, Save, Search, Settings2, Trash2, UserPlus, Users, X } from "lucide-react";
 import { LANGUAGE_INFO, LANGUAGES, testCreateSchema, type Language } from "@vn/shared";
 import { useApi } from "@/hooks/useApi";
 import { api, fieldErrors } from "@/lib/api";
@@ -18,6 +18,7 @@ import { Segmented, Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { DifficultyBadge, StatusBadge, WindowBadge, fmtDateTime } from "@/components/problems/bits";
 import { cn } from "@/lib/cn";
+import { TestResultsTab } from "./TestResultsTab";
 
 /** <input type="datetime-local"> works in local time; the API stores UTC instants. */
 const toLocalInput = (iso: string) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -87,7 +88,7 @@ export function TestCreatePage() {
   );
 }
 
-type TabKey = "settings" | "problems" | "access" | "students" | "publish";
+type TabKey = "settings" | "problems" | "access" | "students" | "publish" | "results";
 
 function ProblemPicker({ open, onClose, exclude, onPick }: { open: boolean; onClose: () => void; exclude: string[]; onPick: (p: ProblemListItem) => void }) {
   const [scope, setScope] = useState<"mine" | "bank">("mine");
@@ -235,6 +236,7 @@ export function TestBuilderPage() {
     { key: "access" as const, label: "Access", icon: KeyRound },
     { key: "students" as const, label: "Students", icon: Users, badge: t.assignmentCounts.assigned },
     { key: "publish" as const, label: "Publish", icon: Rocket },
+    ...(t.status !== "DRAFT" ? [{ key: "results" as const, label: "Results", icon: BarChart3 }] : []),
   ];
 
   return (
@@ -301,6 +303,7 @@ export function TestBuilderPage() {
         )}
 
         {tab === "students" && <StudentsTab test={t} onChange={reload} />}
+        {tab === "results" && <TestResultsTab testId={t.id} />}
 
         {tab === "publish" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">

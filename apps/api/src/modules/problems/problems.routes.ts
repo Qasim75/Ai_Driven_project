@@ -10,13 +10,17 @@ import { AppError, badRequest, conflict } from "../../lib/errors";
 import { assertDraft, FULL_INCLUDE, loadManagedProblem, loadReadableProblem, type Viewer } from "./problem.access";
 import { toBankProblemDetail, toReferenceDto, toStarterDto, toTeacherProblemDetail, toTeacherProblemListItem, toTestCaseDto } from "./problem.serializers";
 import { computeReadiness } from "./readiness.service";
-import { assertSlugFree, duplicateProblem, invalidateValidation, listWhere, uniqueSlug, validateReferences } from "./problems.service";
+import { assertSlugFree, duplicateProblem, invalidateValidation, listWhere, uniqueSlug } from "./problems.service";
+import { dispatchValidation } from "./validation-dispatch";
+import { getExecutionEngine } from "../execution/execution.adapter";
+import { QueueUnavailableError } from "../execution/queue";
 import { parseImport } from "../test-cases/import.service";
 import type { RateLimitRequestHandler } from "express-rate-limit";
 
 const viewer = (req: Request): Viewer => ({ userId: req.auth!.userId, role: req.auth!.role });
 /** Fields that stay editable after publication: they don't change what students solve or how it's graded. */
 const ALWAYS_EDITABLE = new Set(["isShared", "practiceEnabled", "teacherNotes", "tags", "category"]);
+const EXECUTION_FIELDS = new Set(["timeLimitMs", "memoryLimitMb", "maxOutputKb", "outputComparison", "enabledLanguages"]);
 
 export function problemsRouter(sensitiveLimiter: RateLimitRequestHandler) {
   const r = Router();
@@ -88,7 +92,12 @@ export function problemsRouter(sensitiveLimiter: RateLimitRequestHandler) {
       if (!keys.length) throw badRequest("Nothing to update");
       if (keys.some((k) => !ALWAYS_EDITABLE.has(k))) assertDraft(p);
       if (req.body.slug && req.body.slug !== p.slug) await assertSlugFree(req.body.slug, p.id);
-      const updated = await prisma.problem.update({ where: { id: p.id }, data: req.body });
+      const updated = await prisma.$transaction(async (tx) => {
+        const u = await tx.problem.update({ where: { id: p.id }, data: req.body });
+        // Execution settings decide what "passing" means: earlier validation results no longer apply.
+        if (keys.some((k) => EXECUTION_FIELDS.has(k))) await invalidateValidation(tx, p.id);
+        return u;
+      });
       await audit({ actorId: v.userId, action: "problem.update", entity: "Problem", entityId: p.id, metadata: { fields: keys }, ipAddress: req.ip });
       res.json({ problem: updated });
     } catch (e) { next(e); }
@@ -298,16 +307,32 @@ export function problemsRouter(sensitiveLimiter: RateLimitRequestHandler) {
     } catch (e) { next(e); }
   });
 
+  /** Validation history (teacher-only): latest 20 runs across this problem's reference solutions. */
+  r.get("/:id/reference-solutions/validations", async (req, res, next) => {
+    try {
+      const p = await loadManagedProblem(req.params.id, viewer(req));
+      const items = await prisma.referenceValidation.findMany({ where: { referenceSolution: { problemId: p.id } }, orderBy: { createdAt: "desc" }, take: 20, include: { referenceSolution: { select: { language: true } }, triggeredBy: { select: { name: true } } } });
+      res.json({ items: items.map((v) => ({ id: v.id, language: v.referenceSolution.language, status: v.status, message: v.message, passedCount: v.passedCount, totalCount: v.totalCount, details: v.details, triggeredBy: v.triggeredBy?.name ?? null, createdAt: v.createdAt })) });
+    } catch (e) { next(e); }
+  });
+
   r.post("/:id/reference-solutions/validate", sensitiveLimiter, async (req, res, next) => {
     try {
       const v = viewer(req);
       const p = await loadManagedProblem(req.params.id, v);
-      const result = await validateReferences(p.id);
-      await audit({ actorId: v.userId, action: "problem.reference_validate", entity: "Problem", entityId: p.id, metadata: { engineAvailable: result.engineAvailable }, ipAddress: req.ip });
-      res.status(result.engineAvailable ? 200 : 202).json({
-        ...result,
-        message: result.engineAvailable ? "Validation finished." : "Validation is pending: the execution engine arrives in Module 4. No result was produced.",
-      });
+      const refs = await prisma.referenceSolution.count({ where: { problemId: p.id } });
+      if (!refs) throw badRequest("Add a reference solution first");
+      if (!getExecutionEngine().isAvailable()) {
+        await prisma.referenceSolution.updateMany({ where: { problemId: p.id }, data: { validationStatus: "PENDING", validationMessage: "Not validated: the execution engine is not available.", validatedAt: null } });
+        await audit({ actorId: v.userId, action: "problem.reference_validate", entity: "Problem", entityId: p.id, metadata: { engineAvailable: false }, ipAddress: req.ip });
+        return res.status(202).json({ engineAvailable: false, queued: false, results: [], message: "Validation is pending: the execution engine is not available right now. No result was produced." });
+      }
+      let outcome;
+      try { outcome = await dispatchValidation(p.id, v.userId); }
+      catch (e) { if (e instanceof QueueUnavailableError) throw new AppError(503, "QUEUE_UNAVAILABLE", "The execution queue is unavailable. Try again shortly."); throw e; }
+      await audit({ actorId: v.userId, action: "problem.reference_validate", entity: "Problem", entityId: p.id, metadata: { engineAvailable: true, mode: outcome.mode }, ipAddress: req.ip });
+      if (outcome.mode === "queued") return res.status(202).json({ engineAvailable: true, queued: true, results: [], message: "Validation started. Results appear here in a moment." });
+      res.json({ ...outcome, queued: false, message: "Validation finished." });
     } catch (e) { next(e); }
   });
 

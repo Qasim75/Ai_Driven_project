@@ -32,6 +32,17 @@ const envSchema = z.object({
   INVITE_TTL_HOURS: z.coerce.number().int().positive().default(72),
   LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(20).default(5),
   LOCKOUT_MINUTES: z.coerce.number().int().positive().default(15),
+
+  /** Module 4. When unset, the API runs without an execution engine (Module 3 behaviour: validation stays pending). */
+  JUDGE0_URL: z.string().url().optional(),
+  JUDGE0_AUTH_TOKEN: z.string().optional(),
+  JUDGE0_AUTH_HEADER: z.string().default("X-Auth-Token"),
+  EXECUTION_QUEUE_PREFIX: z.string().default("vn"),
+  /** Reject new runs/submissions with 503 when this many jobs are waiting. */
+  EXECUTION_QUEUE_MAX: z.coerce.number().int().positive().default(1000),
+  RUN_RATE_PER_MIN: z.coerce.number().int().positive().default(30),
+  SUBMIT_RATE_PER_MIN: z.coerce.number().int().positive().default(10),
+  MAX_PENDING_PER_STUDENT: z.coerce.number().int().positive().default(3),
 });
 
 export type Env = z.infer<typeof envSchema>;

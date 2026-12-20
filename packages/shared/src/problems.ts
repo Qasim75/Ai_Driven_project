@@ -18,6 +18,8 @@ export const PROBLEM_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
 export type ProblemStatus = (typeof PROBLEM_STATUSES)[number];
 export const PROBLEM_SCORING = ["PARTIAL", "ALL_OR_NOTHING"] as const;
 export const TEST_CASE_CATEGORIES = ["BASIC", "EDGE", "BOUNDARY", "LARGE", "RANDOM"] as const;
+export const OUTPUT_COMPARISONS = ["TRAILING_WHITESPACE", "EXACT", "TOKENS"] as const;
+export type OutputComparisonMode = (typeof OUTPUT_COMPARISONS)[number];
 export type TestCaseCategory = (typeof TEST_CASE_CATEGORIES)[number];
 
 // ---------- Limits ----------
@@ -60,6 +62,7 @@ const problemFields = {
   memoryLimitMb: z.coerce.number().int().min(16, "At least 16 MB").max(1024, "At most 1024 MB"),
   maxOutputKb: z.coerce.number().int().min(1).max(10_240),
   stopOnFirstFailure: z.boolean(),
+  outputComparison: z.enum(OUTPUT_COMPARISONS),
   enabledLanguages: z.array(z.enum(LANGUAGES)).min(1, "Enable at least one language").transform((l) => [...new Set(l)]),
   teacherNotes: text(10_000).nullable(),
   isShared: z.boolean(),
@@ -74,6 +77,8 @@ export type ProblemUpdateInput = z.input<typeof problemUpdateSchema>;
 export const PROBLEM_SORTS = ["createdAt", "updatedAt", "title"] as const;
 export const problemListQuerySchema = z.object({
   scope: z.enum(["mine", "bank"]).default("mine"),
+  /** Only published problems whose reference validation is still pending (Module 4 revalidation). */
+  pendingValidation: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(100).optional(),
   difficulty: z.enum(DIFFICULTIES).optional(),
   status: z.enum(PROBLEM_STATUSES).optional(),
@@ -202,3 +207,32 @@ export const joinByCodeSchema = z.object({ accessCode: z.string().trim().toUpper
 
 /** Student-facing state of a test, computed from server time. */
 export type TestWindowState = "UPCOMING" | "OPEN" | "CLOSED";
+
+// ---------- Module 4: execution ----------
+export const SUBMISSION_STATUSES = ["QUEUED", "RUNNING", "ACCEPTED", "WRONG_ANSWER", "COMPILATION_ERROR", "RUNTIME_ERROR", "TIME_LIMIT_EXCEEDED", "MEMORY_LIMIT_EXCEEDED", "OUTPUT_LIMIT_EXCEEDED", "INTERNAL_ERROR", "CANCELLED"] as const;
+export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+export const TERMINAL_STATUSES: SubmissionStatus[] = ["ACCEPTED", "WRONG_ANSWER", "COMPILATION_ERROR", "RUNTIME_ERROR", "TIME_LIMIT_EXCEEDED", "MEMORY_LIMIT_EXCEEDED", "OUTPUT_LIMIT_EXCEEDED", "INTERNAL_ERROR", "CANCELLED"];
+export const EXECUTION_LIMITS = { maxSourceChars: PROBLEM_LIMITS.maxSourceChars, maxStdinChars: 65_536 } as const;
+
+export const runCodeSchema = z.object({
+  language: z.enum(LANGUAGES),
+  sourceCode: z.string().min(1, "Write some code first").max(EXECUTION_LIMITS.maxSourceChars, "Source code is too large"),
+  stdin: z.string().max(EXECUTION_LIMITS.maxStdinChars, "Custom input is too large (max 64 KB)").default(""),
+  problemId: z.string().min(1).max(40).optional(),
+  testId: z.string().min(1).max(40).optional(),
+}).strict();
+
+export const submitCodeSchema = z.object({
+  problemId: z.string().min(1).max(40),
+  testId: z.string().min(1).max(40).optional(),
+  language: z.enum(LANGUAGES),
+  sourceCode: z.string().min(1, "Write some code first").max(EXECUTION_LIMITS.maxSourceChars, "Source code is too large"),
+}).strict();
+
+export const submissionListQuerySchema = z.object({
+  problemId: z.string().max(40).optional(),
+  testId: z.string().max(40).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const IDEMPOTENCY_HEADER = "Idempotency-Key";

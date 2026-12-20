@@ -33,8 +33,26 @@ Roles; settings `platform.name`, `registration.enabled` (true), `ai.enabled` (fa
 
 Cascade choices: a problem's own children (cases, starter code, references) go with it, but a problem used in a test can't be deleted (`test_problems` RESTRICT), assignments block test deletion, and every link to `users` from academic data is RESTRICT, matching the Module 2 soft-delete rule. "Test participant" state lives in `test_assignments` (`status = JOINED`, `joinedAt`); Module 4 adds attempts/submissions referencing it.
 
+## Module 4 changes (migrations `20261220100000_module4_execution`, `20261220110000_module4_execution_setting`)
+Additive only; no existing column changes type and no data is dropped.
+
+| Table / change | Purpose | Key columns & constraints |
+|---|---|---|
+| enum `ReferenceValidationStatus` + `RUNNING` | validation in progress | `ALTER TYPE … ADD VALUE` |
+| enum `OutputComparison`; `problems.outputComparison` | comparison mode | default `TRAILING_WHITESPACE` |
+| `reference_solutions.validationDetails` | latest per-case verdicts (teacher-only) | JSONB, nullable |
+| `reference_validations` | validation history | `referenceSolutionId` CASCADE; `status`, `message`, `passedCount`, `totalCount`, `details`, `triggeredById` → users SET NULL; index (`referenceSolutionId`, `createdAt`) |
+| `test_attempts` | one timed attempt per assignment | `testAssignmentId` unique → test_assignments **RESTRICT**; `startedAt`, `deadlineAt`, `completedAt`, `status` (IN_PROGRESS/COMPLETED) |
+| `submissions` | graded submissions | `studentId` → users **RESTRICT**, `problemId` → problems **RESTRICT**, `testId` → tests **RESTRICT**, `testAttemptId` → test_attempts **RESTRICT**; unique (`studentId`, `clientKey`) for idempotency; `attemptNumber`, `language`, `sourceCode`, `status` (SubmissionStatus), `passedCount`, `totalCount`, `rawScore`/`score` DECIMAL(8,2), `totalMarks`, `penaltyPercent`, `executionTimeMs`, `memoryKb`, `errorMessage`, timestamps; indexes (`studentId`,`submittedAt`), (`problemId`,`submittedAt`), (`testAttemptId`,`problemId`), (`status`,`submittedAt`) |
+| `submission_results` | per-case results | `submissionId` CASCADE; unique (`submissionId`, `ordinal`); `testCaseId` (no FK, so editing cases never rewrites history), `isHidden`, `weight`, `status` (CaseVerdict), time, memory, `awardedWeight`, `stdoutPreview` (**public cases only**) |
+| `test_problem_scores` | counted score per attempt × problem | unique (`testAttemptId`, `problemId`); `score`, `totalMarks`, `countedSubmissionId`, `gradedSubmissions`, `wrongAttempts`; RESTRICT to attempt and problem |
+| `code_runs` | custom "Run code" | `studentId` CASCADE, `problemId` SET NULL; `stdin`, `stdout`, `stderr`, `compileOutput`, metrics; purged after `RUN_RETENTION_DAYS` |
+| `platform_settings` `execution.enabled` | kill switch, now `true` | data-only migration (was a locked placeholder) |
+
+Privacy/retention: student source code is kept with the submission (needed for review and the Module 5 AI Judge); hidden-case program output is never stored; runs are short-lived. Deleting a user, problem, test or attempt with submissions fails (RESTRICT) instead of cascading. Migration instructions: README → Migrations.
+
 ## Planned expansion
-`Submission` (userId, problemId, language, status), `SubmissionResult` (per test case), `AiAssessment` (submissionId, scores, flags). 
+`AiAssessment` (submissionId, scores, flags) in Module 5. 
 
 ## Module 2 changes (migration `20261218100000_module2_auth`)
 - New enum `AuthTokenType` and table `auth_tokens`.

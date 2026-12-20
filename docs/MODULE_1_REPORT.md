@@ -32,3 +32,5 @@ Implementation of the Module 1 scope: ~90%. Verified by actually running it: ~65
 ## Next steps
 1. On your machine: `npm install && npm run db:generate -w @vn/api && npm run typecheck`, then run the API tests and `docker compose up --build`; fix anything they surface and update AI_USAGE_LOG.md.
 2. Module 2: SMTP mailer for Mailpit, `VerificationToken` / `PasswordResetToken` tables, `email` BullMQ queue and worker, verify and reset endpoints, wire the forgot-password page.
+
+> **Correction (Module 4):** this report says the sandbox had no Docker daemon. A daemon could in fact be started; the real blocker was that Docker Hub is unreachable from the sandbox, so no images could be pulled. The Docker run remains unverified. See AI_USAGE_LOG.md, entry 4.

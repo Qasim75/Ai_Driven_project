@@ -20,6 +20,8 @@ export function AdminDashboard() {
   const overview = useApi<AdminOverview>("/admin/overview");
   const health = useApi<HealthReport>("/health");
   const s = health.data?.services;
+  const exec = useApi<{ configured: boolean; available: boolean; languages: { language: string; judge0Id: number; ok: boolean; problem?: string | null }[]; queue: Record<string, number> | null; workers: number | null }>("/admin/execution");
+  const e = exec.data;
   const total = overview.data ? Object.values(overview.data.users).reduce((a, b) => a + b, 0) : 0;
 
   return (
@@ -27,7 +29,7 @@ export function AdminDashboard() {
       <div className="space-y-6">
         <div className="flex items-end justify-between">
           <div><p className="label">control center</p><h1 className="mt-1 text-2xl font-semibold">Platform overview</h1></div>
-          <button onClick={() => { overview.reload(); health.reload(); }} className="font-mono text-xs text-text-muted hover:text-violet-lav">↻ refresh</button>
+          <button onClick={() => { overview.reload(); health.reload(); exec.reload(); }} className="font-mono text-xs text-text-muted hover:text-violet-lav">↻ refresh</button>
         </div>
 
         {overview.loading && !overview.data ? <LoadingState /> : overview.error ? <ErrorState message={overview.error} onRetry={overview.reload} /> : overview.data && (
@@ -75,8 +77,10 @@ export function AdminDashboard() {
               <Node icon={Server} name="api" state={health.error && !health.data ? "down" : "up"} detail={health.data ? `uptime ${Math.round(health.data.uptimeSeconds / 60)} min` : health.error ?? ""} />
               <Node icon={Database} name="postgres" state={s?.database.status ?? "down"} detail={s?.database.latencyMs !== undefined ? `${s.database.latencyMs} ms` : "unreachable"} />
               <Node icon={Zap} name="redis" state={s?.redis.status ?? "down"} detail={s?.redis.latencyMs !== undefined ? `${s.redis.latencyMs} ms` : "unreachable"} />
-              <Node icon={Cpu} name="judge0 runner" state="pending" detail="Not deployed · Module 4" />
-              <Node icon={Workflow} name="queue worker" state="pending" detail="Not deployed · Module 4" />
+              <Node icon={Cpu} name="judge0" state={!e ? "pending" : !e.configured ? "pending" : e.available ? "up" : "down"}
+                detail={!e ? "…" : !e.configured ? "Not configured (JUDGE0_URL)" : e.available ? `${e.languages.filter((l) => l.ok).length}/${e.languages.length} languages verified` : e.languages.find((l) => !l.ok)?.problem ?? "Unreachable"} />
+              <Node icon={Workflow} name="queue worker" state={!e || e.workers === null ? "pending" : e.workers > 0 ? "up" : "down"}
+                detail={!e ? "…" : e.queue ? `${e.workers ?? 0} worker${e.workers === 1 ? "" : "s"} · ${e.queue.waiting ?? 0} waiting · ${e.queue.active ?? 0} active` : "Queue unreachable"} />
             </div>
           )}
         </section>

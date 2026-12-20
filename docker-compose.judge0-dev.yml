@@ -1,0 +1,8 @@
+# Development override: publish Judge0 on the loopback interface only, to run the real integration tests
+# from the host:
+#   docker compose -f docker-compose.yml -f docker-compose.judge0-dev.yml up -d judge0-server judge0-workers
+#   JUDGE0_URL=http://127.0.0.1:2358 JUDGE0_AUTH_TOKEN=<token from .env> npm run test:real -w @vn/execution
+# Never use this file in production.
+services:
+  judge0-server:
+    ports: ["127.0.0.1:2358:2358"]

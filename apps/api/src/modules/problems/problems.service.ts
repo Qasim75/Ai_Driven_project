@@ -55,31 +55,40 @@ export async function duplicateProblem(sourceId: string, authorId: string) {
 }
 
 /**
- * Runs every reference solution against every test case through the execution adapter.
- * Without an engine (Module 3) nothing runs and the status stays PENDING: no simulated or assumed pass.
+ * Runs every reference solution (in an enabled language) against every test case through the registered engine.
+ * Without an engine nothing runs and the status stays PENDING: no simulated or assumed pass.
+ * Writes the latest per-case details, a history row, and clears publishedWithPendingValidation only when all pass.
  */
-export async function validateReferences(problemId: string) {
+export async function validateReferences(problemId: string, actorId: string | null = null) {
   const engine = getExecutionEngine();
-  const p = await prisma.problem.findUniqueOrThrow({ where: { id: problemId }, include: { testCases: { orderBy: { order: "asc" } }, referenceSolutions: true } });
+  const p = await prisma.problem.findUniqueOrThrow({ where: { id: problemId }, include: { testCases: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] }, referenceSolutions: true } });
+  const refs = p.referenceSolutions.filter((r) => p.enabledLanguages.includes(r.language));
   if (!engine.isAvailable()) {
-    await prisma.referenceSolution.updateMany({ where: { problemId }, data: { validationStatus: "PENDING", validationMessage: "Not validated: the execution engine is not available yet (Module 4).", validatedAt: null } });
+    await prisma.referenceSolution.updateMany({ where: { problemId }, data: { validationStatus: "PENDING", validationMessage: "Not validated: the execution engine is not available.", validatedAt: null } });
     return { engineAvailable: false, results: p.referenceSolutions.map((r) => ({ id: r.id, language: r.language, status: "PENDING" as const })) };
   }
   const results = [];
-  for (const r of p.referenceSolutions) {
+  for (const r of refs) {
     const out = await engine.runReference({
       language: r.language, sourceCode: r.sourceCode,
       testCases: p.testCases.map((c) => ({ id: c.id, input: c.input, expectedOutput: c.expectedOutput })),
       limits: { timeLimitMs: p.timeLimitMs, memoryLimitMb: p.memoryLimitMb, maxOutputKb: p.maxOutputKb },
     });
     const status = out.passed ? "PASSED" : "FAILED";
-    await prisma.referenceSolution.update({ where: { id: r.id }, data: { validationStatus: status, validationMessage: out.message.slice(0, 500), validatedAt: new Date() } });
+    const details = p.testCases.map((c, i) => ({ order: i + 1, isHidden: c.isHidden, verdict: out.cases[i]?.verdict ?? "SKIPPED", timeMs: null, memoryKb: null }));
+    const passedCount = details.filter((d) => d.verdict === "PASSED").length;
+    await prisma.referenceSolution.update({ where: { id: r.id }, data: { validationStatus: status, validationMessage: out.message.slice(0, 500), validatedAt: new Date(), validationDetails: details } });
+    await prisma.referenceValidation.create({ data: { referenceSolutionId: r.id, status, message: out.message.slice(0, 500), passedCount, totalCount: details.length, details, triggeredById: actorId } });
     results.push({ id: r.id, language: r.language, status });
+  }
+  if (refs.length && results.every((r) => r.status === "PASSED") && p.publishedWithPendingValidation) {
+    await prisma.problem.update({ where: { id: problemId }, data: { publishedWithPendingValidation: false } });
   }
   return { engineAvailable: true, results };
 }
 
-export const listWhere = (scope: "mine" | "bank", viewer: { userId: string; role: string }, f: { q?: string; difficulty?: string; status?: string; tag?: string }): Prisma.ProblemWhereInput => ({
+export const listWhere = (scope: "mine" | "bank", viewer: { userId: string; role: string }, f: { q?: string; difficulty?: string; status?: string; tag?: string; pendingValidation?: string }): Prisma.ProblemWhereInput => ({
+  ...(f.pendingValidation === "true" ? { publishedWithPendingValidation: true } : {}),
   ...(scope === "bank" ? { isShared: true, status: "PUBLISHED" } : viewer.role === "ADMIN" ? {} : { authorId: viewer.userId }),
   ...(f.q ? { title: { contains: f.q, mode: "insensitive" } } : {}),
   ...(f.difficulty ? { difficulty: f.difficulty as never } : {}),

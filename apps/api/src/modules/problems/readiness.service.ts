@@ -33,15 +33,16 @@ export function computeReadiness(p: P): ProblemReadiness {
   let validation: ReadinessCheck;
   if (!engineAvailable) {
     validation = { key: "validation", label: "Reference solution passes every test case", state: "pending",
-      detail: "Not run: the execution engine arrives in Module 4. This is not a pass." };
+      detail: "Not run: the execution engine is not available. This is not a pass." };
   } else if (refs.length === 0) {
     validation = { key: "validation", label: "Reference solution passes every test case", state: "fail", detail: "No reference solution to run." };
   } else {
     const failed = refs.filter((r) => r.validationStatus === "FAILED");
-    const pending = refs.filter((r) => r.validationStatus === "PENDING");
+    const pending = refs.filter((r) => r.validationStatus === "PENDING" || r.validationStatus === "RUNNING");
+    const running = refs.some((r) => r.validationStatus === "RUNNING");
     validation = { key: "validation", label: "Reference solution passes every test case",
       state: failed.length ? "fail" : pending.length ? "pending" : "pass",
-      detail: failed.length ? failed.map((r) => r.validationMessage).filter(Boolean).join("; ") || "Validation failed." : pending.length ? "Run validation." : undefined };
+      detail: failed.length ? failed.map((r) => r.validationMessage).filter(Boolean).join("; ") || "Validation failed." : pending.length ? (running ? "Validation is running…" : "Run validation.") : undefined };
   }
   checks.push(validation);
 

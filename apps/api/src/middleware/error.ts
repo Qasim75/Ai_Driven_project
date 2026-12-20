@@ -21,6 +21,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   if (err instanceof AppError) {
     return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
   }
+  // body-parser: request larger than the route's JSON limit (pre-existing gap: this used to surface as a 500).
+  if (typeof err === "object" && err !== null && (err as { type?: string }).type === "entity.too.large") {
+    return res.status(413).json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The request is too large." } });
+  }
   if (err instanceof SyntaxError && "body" in err) {
     return res.status(400).json({ error: { code: "INVALID_JSON", message: "Malformed JSON body" } });
   }

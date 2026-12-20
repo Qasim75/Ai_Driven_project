@@ -10,6 +10,7 @@ import { audit } from "../../lib/audit";
 import { AppError, notFound } from "../../lib/errors";
 import { toStudentProblem, toStudentProblemListItem } from "../problems/problem.serializers";
 import { windowState } from "../tests/tests.service";
+import { studentExecutionRouter } from "../submissions/student-execution.routes";
 
 /**
  * Student-only area. Every response here goes through allowlisting serializers:
@@ -62,6 +63,7 @@ async function authorizedProblem(studentId: string, problemId: string, testId?: 
 export function studentRouter(sensitiveLimiter: RateLimitRequestHandler) {
   const r = Router();
   r.use(...authorize("STUDENT"));
+  r.use(studentExecutionRouter());
 
   r.get("/overview", async (req, res, next) => {
     try {

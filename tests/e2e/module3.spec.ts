@@ -9,6 +9,7 @@ import { createStudent, createTeacher, localInput, signIn } from "./helpers";
 const SECRETS = ["E2E_HIDDEN_SECRET", "E2E_HIDDEN_OUT", "E2E_REF_SECRET", "E2E_TEACHER_NOTE"];
 
 test("teacher builds and publishes a problem and a test; student joins without seeing hidden data", async ({ page, browser, baseURL, isMobile }) => {
+  test.skip(process.env.E2E_EXECUTION === "1", "This flow publishes with validation pending, which needs a stack WITHOUT an execution engine.");
   test.skip(isMobile, "Authoring flow runs on desktop; student pages are checked on mobile in the next test.");
   test.setTimeout(180_000);
   const teacher = await createTeacher(browser, baseURL);
@@ -65,7 +66,7 @@ test("teacher builds and publishes a problem and a test; student joins without s
   await expect(page.getByText("Validation pending")).toBeVisible();
 
   await page.getByRole("tab", { name: /Publish/ }).click();
-  await expect(page.getByText("Not run: the execution engine arrives in Module 4. This is not a pass.")).toBeVisible();
+  await expect(page.getByText("Not run: the execution engine is not available. This is not a pass.")).toBeVisible();
   await page.getByRole("checkbox", { name: /has not been validated/ }).check();
   await page.getByRole("button", { name: "Publish with validation pending" }).click();
   await expect(page.getByText("Published with reference validation pending.")).toBeVisible();

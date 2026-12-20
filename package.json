@@ -3,21 +3,28 @@
   "private": true,
   "version": "0.1.0",
   "description": "Violet Nexus – AI Coding Arena: Online Code Judge Platform",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev:api": "npm run dev -w @vn/api",
     "dev:web": "npm run dev -w @vn/web",
-    "build": "npm run build -w @vn/shared && npm run build -w @vn/api && npm run build -w @vn/web",
-    "typecheck": "npm run build -w @vn/shared && npm run typecheck -w @vn/api && npm run typecheck -w @vn/web",
-    "test": "npm run test -w @vn/api && npm run test -w @vn/web",
+    "build": "npm run build -w @vn/shared && npm run build -w @vn/execution && npm run build -w @vn/api && npm run build -w @vn/worker && npm run build -w @vn/web",
+    "typecheck": "npm run build -w @vn/shared && npm run build -w @vn/execution && npm run typecheck -w @vn/execution && npm run typecheck -w @vn/api && npm run typecheck -w @vn/worker && npm run typecheck -w @vn/web",
+    "test": "npm run test -w @vn/execution && npm run test -w @vn/api && npm run test -w @vn/worker && npm run test -w @vn/web",
     "test:e2e": "playwright test",
     "db:migrate": "npm run db:migrate -w @vn/api",
     "db:deploy": "npm run db:deploy -w @vn/api",
-    "db:seed": "npm run db:seed -w @vn/api"
+    "db:seed": "npm run db:seed -w @vn/api",
+    "dev:worker": "npm run dev -w @vn/worker",
+    "test:judge0": "npm run test:real -w @vn/execution"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.2",
     "typescript": "^5.6.3"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

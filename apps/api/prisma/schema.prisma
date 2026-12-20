@@ -57,6 +57,9 @@ model User {
   createdTests    Test[]
   testAssignments TestAssignment[]  @relation("AssignmentStudent")
   assignedTests   TestAssignment[]  @relation("AssignmentAssigner")
+  submissions     Submission[]
+  codeRuns        CodeRun[]
+  referenceValidations ReferenceValidation[]
   sessions        Session[]
   authTokens      AuthToken[]
   auditLogs       AuditLog[]
@@ -179,11 +182,23 @@ enum TestCaseCategory {
   RANDOM
 }
 
-/// PENDING = not validated by a real execution engine yet (Module 4). Never set to PASSED without one.
+/// PENDING = not validated by a real execution engine yet. RUNNING = a validation job is in progress (Module 4).
+/// PASSED is only ever written from a real engine result.
 enum ReferenceValidationStatus {
   PENDING
   PASSED
   FAILED
+  RUNNING
+}
+
+/// How program output is compared with the expected output (Module 4).
+enum OutputComparison {
+  /// Byte-exact after normalising line endings (CRLF/CR -> LF).
+  EXACT
+  /// Default: ignore trailing spaces/tabs on each line and trailing blank lines at the end.
+  TRAILING_WHITESPACE
+  /// Compare whitespace-separated tokens (layout-insensitive).
+  TOKENS
 }
 
 model Problem {
@@ -204,6 +219,7 @@ model Problem {
   memoryLimitMb      Int            @default(256)
   maxOutputKb        Int            @default(64)
   stopOnFirstFailure Boolean        @default(false)
+  outputComparison   OutputComparison @default(TRAILING_WHITESPACE)
   enabledLanguages   Language[]     @default([PYTHON, C, CPP, JAVA, JAVASCRIPT])
   /// Teacher-only marking notes. Never serialized for students.
   teacherNotes       String?
@@ -228,6 +244,9 @@ model Problem {
   starterCodes       ProblemStarterCode[]
   referenceSolutions ReferenceSolution[]
   testProblems       TestProblem[]
+  submissions        Submission[]
+  codeRuns           CodeRun[]
+  testProblemScores  TestProblemScore[]
 
   @@index([authorId])
   @@index([status])
@@ -281,8 +300,12 @@ model ReferenceSolution {
   validatedAt       DateTime?
   createdById       String
   createdBy         User                      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  /// Latest per-case verdicts from the engine (teacher-only): [{ order, isHidden, verdict, timeMs, memoryKb }]
+  validationDetails Json?
   createdAt         DateTime                  @default(now())
   updatedAt         DateTime                  @updatedAt
+
+  validations       ReferenceValidation[]
 
   @@unique([problemId, language])
   @@map("reference_solutions")
@@ -346,6 +369,7 @@ model Test {
   copies      Test[]           @relation("TestCopies")
   problems    TestProblem[]
   assignments TestAssignment[]
+  submissions Submission[]
 
   @@index([createdById])
   @@index([status])
@@ -379,8 +403,190 @@ model TestAssignment {
   assignedBy   User?            @relation("AssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
   assignedAt   DateTime         @default(now())
   joinedAt     DateTime?
+  attempt      TestAttempt?
 
   @@unique([testId, studentId])
   @@index([studentId])
   @@map("test_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Module 4: execution, submissions, attempts, scores
+// ---------------------------------------------------------------------------
+
+/// Validation history per reference solution (teacher-only).
+model ReferenceValidation {
+  id                  String                    @id @default(cuid())
+  referenceSolutionId String
+  referenceSolution   ReferenceSolution         @relation(fields: [referenceSolutionId], references: [id], onDelete: Cascade)
+  status              ReferenceValidationStatus
+  message             String                    @db.VarChar(500)
+  passedCount         Int                       @default(0)
+  totalCount          Int                       @default(0)
+  details             Json?
+  triggeredById       String?
+  triggeredBy         User?                     @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
+  createdAt           DateTime                  @default(now())
+
+  @@index([referenceSolutionId, createdAt])
+  @@map("reference_validations")
+}
+
+enum TestAttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+/// One timed attempt per assignment. deadlineAt = min(startedAt + duration, test.endsAt), fixed at start.
+model TestAttempt {
+  id               String            @id @default(cuid())
+  testAssignmentId String            @unique
+  testAssignment   TestAssignment    @relation(fields: [testAssignmentId], references: [id], onDelete: Restrict)
+  startedAt        DateTime          @default(now())
+  deadlineAt       DateTime
+  completedAt      DateTime?
+  status           TestAttemptStatus @default(IN_PROGRESS)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  submissions      Submission[]
+  problemScores    TestProblemScore[]
+
+  @@index([deadlineAt])
+  @@map("test_attempts")
+}
+
+enum SubmissionStatus {
+  QUEUED
+  RUNNING
+  ACCEPTED
+  WRONG_ANSWER
+  COMPILATION_ERROR
+  RUNTIME_ERROR
+  TIME_LIMIT_EXCEEDED
+  MEMORY_LIMIT_EXCEEDED
+  OUTPUT_LIMIT_EXCEEDED
+  INTERNAL_ERROR
+  CANCELLED
+}
+
+enum CaseVerdict {
+  PASSED
+  WRONG_ANSWER
+  COMPILATION_ERROR
+  RUNTIME_ERROR
+  TIME_LIMIT_EXCEEDED
+  MEMORY_LIMIT_EXCEEDED
+  OUTPUT_LIMIT_EXCEEDED
+  INTERNAL_ERROR
+  SKIPPED
+}
+
+/// Graded submission. Source code is personal academic data: visible to the student, the test owner and admins only.
+model Submission {
+  id               String           @id @default(cuid())
+  studentId        String
+  student          User             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  problemId        String
+  problem          Problem          @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  testId           String?
+  test             Test?            @relation(fields: [testId], references: [id], onDelete: Restrict)
+  testAttemptId    String?
+  testAttempt      TestAttempt?     @relation(fields: [testAttemptId], references: [id], onDelete: Restrict)
+  /// Client-supplied Idempotency-Key; a repeated POST returns the original submission.
+  clientKey        String?          @db.VarChar(64)
+  attemptNumber    Int
+  language         Language
+  sourceCode       String
+  status           SubmissionStatus @default(QUEUED)
+  passedCount      Int              @default(0)
+  totalCount       Int              @default(0)
+  /// Score before the wrong-attempt penalty, and after it (what counts).
+  rawScore         Decimal?         @db.Decimal(8, 2)
+  score            Decimal?         @db.Decimal(8, 2)
+  totalMarks       Int
+  penaltyPercent   Int              @default(0)
+  executionTimeMs  Int?
+  memoryKb         Int?
+  /// Compiler output for the student's own code, or a safe generic message. Never contains test data.
+  errorMessage     String?
+  submittedAt      DateTime         @default(now())
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  results          SubmissionResult[]
+
+  @@unique([studentId, clientKey])
+  @@index([studentId, problemId, testId])
+  @@index([testId, problemId])
+  @@index([testAttemptId, problemId])
+  @@index([status])
+  @@map("submissions")
+}
+
+model SubmissionResult {
+  id            String      @id @default(cuid())
+  submissionId  String
+  submission    Submission  @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  /// Null if the test case was later deleted from a draft; the snapshot fields keep the record meaningful.
+  testCaseId    String?
+  ordinal       Int
+  isHidden      Boolean
+  weight        Int
+  status        CaseVerdict
+  executionTimeMs Int?
+  memoryKb      Int?
+  awardedWeight Int         @default(0)
+  /// Student's own output, stored for PUBLIC cases only (truncated). Never stored for hidden cases.
+  stdoutPreview String?
+  createdAt     DateTime    @default(now())
+
+  @@unique([submissionId, ordinal])
+  @@index([testCaseId])
+  @@map("submission_results")
+}
+
+/// Current counted score per (attempt, problem), recomputed from scratch after each graded submission.
+model TestProblemScore {
+  id                 String      @id @default(cuid())
+  testAttemptId      String
+  testAttempt        TestAttempt @relation(fields: [testAttemptId], references: [id], onDelete: Restrict)
+  problemId          String
+  problem            Problem     @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  score              Decimal     @db.Decimal(8, 2)
+  totalMarks         Int
+  countedSubmissionId String?
+  gradedSubmissions  Int         @default(0)
+  wrongAttempts      Int         @default(0)
+  updatedAt          DateTime    @updatedAt
+
+  @@unique([testAttemptId, problemId])
+  @@map("test_problem_scores")
+}
+
+/// Custom "Run code" executions. Never graded, never counted. Purged after RUN_RETENTION_DAYS.
+model CodeRun {
+  id              String           @id @default(cuid())
+  studentId       String
+  student         User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  problemId       String?
+  problem         Problem?         @relation(fields: [problemId], references: [id], onDelete: SetNull)
+  language        Language
+  sourceCode      String
+  stdin           String           @default("")
+  status          SubmissionStatus @default(QUEUED)
+  stdout          String?
+  stderr          String?
+  compileOutput   String?
+  executionTimeMs Int?
+  memoryKb        Int?
+  exitCode        Int?
+  createdAt       DateTime         @default(now())
+  completedAt     DateTime?
+
+  @@index([studentId, createdAt])
+  @@index([createdAt])
+  @@map("code_runs")
 }

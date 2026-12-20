@@ -83,7 +83,7 @@ export function TeacherDashboard() {
             <div key={k} className="bg-ink-surface p-5"><p className="text-xs text-text-muted">{k}</p><p className={`mt-1 font-display text-2xl font-semibold ${v === null ? "text-text-muted" : ""}`}>{v ?? "—"}</p></div>
           ))}
         </div>
-        <p className="mt-2 text-xs text-text-muted">Submission metrics populate once submissions exist (Module 4).</p>
+        <p className="mt-2 text-xs text-text-muted">See each test's Results tab for scores and submissions.</p>
       </section>
     </div>
   );

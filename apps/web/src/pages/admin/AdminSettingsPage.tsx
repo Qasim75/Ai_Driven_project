@@ -18,7 +18,7 @@ function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onCh
 }
 
 /** Settings whose feature does not exist yet are shown but locked, so they can't imply working features. */
-const LOCKED: Record<string, string> = { "ai.enabled": "AI Judge ships in Module 5", "execution.enabled": "Code execution ships in Module 4" };
+const LOCKED: Record<string, string> = { "ai.enabled": "AI Judge ships in Module 5", };
 
 export function AdminSettingsPage() {
   const { data, error, loading, reload } = useApi<{ items: Setting[] }>("/admin/settings");

@@ -30,6 +30,7 @@ export const toStarterDto = (s: ProblemStarterCode) => ({
 export const toReferenceDto = (r: ReferenceSolution) => ({
   id: r.id, language: r.language, sourceCode: r.sourceCode, validationStatus: r.validationStatus,
   validationMessage: r.validationMessage, validatedAt: r.validatedAt, updatedAt: r.updatedAt,
+  validationDetails: r.validationDetails ?? null,
 });
 
 type FullProblem = Problem & {
@@ -44,7 +45,7 @@ export const toTeacherProblemDetail = (p: FullProblem, viewerId: string) => ({
   ...toTeacherProblemListItem(p, viewerId),
   statement: p.statement, inputFormat: p.inputFormat, outputFormat: p.outputFormat, constraints: p.constraints, explanation: p.explanation,
   scoringMode: p.scoringMode, timeLimitMs: p.timeLimitMs, memoryLimitMb: p.memoryLimitMb, maxOutputKb: p.maxOutputKb,
-  stopOnFirstFailure: p.stopOnFirstFailure, enabledLanguages: p.enabledLanguages, teacherNotes: p.teacherNotes,
+  stopOnFirstFailure: p.stopOnFirstFailure, outputComparison: p.outputComparison, enabledLanguages: p.enabledLanguages, teacherNotes: p.teacherNotes,
   sourceProblemId: p.sourceProblemId, publishedAt: p.publishedAt, archivedAt: p.archivedAt,
   testCases: p.testCases.map(toTestCaseDto),
   starterCodes: p.starterCodes.map(toStarterDto),

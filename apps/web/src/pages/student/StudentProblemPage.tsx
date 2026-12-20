@@ -41,7 +41,7 @@ export function StudentProblemPage() {
             <pre className="mt-3 max-h-72 overflow-auto rounded-lg border border-ink-line bg-ink p-3 font-mono text-[12px] leading-5">{starter.sourceCode}</pre>
           </> : <p className="mt-3 text-sm text-text-muted">No starter code.</p>}
           <Link to={`/student/workspace?problem=${p.id}${testId ? `&testId=${testId}` : ""}${starter ? `&lang=${starter.language}` : ""}`} className={buttonVariants({ className: "mt-4 w-full" })}><Code2 className="h-4 w-4" />Open in workspace</Link>
-          <p className="mt-2 text-center text-[11px] text-text-muted">Running and submitting arrive in Module 4.</p>
+          <p className="mt-2 text-center text-[11px] text-text-muted">Run with your own input, then submit to be graded on all test cases.</p>
         </div>
       </aside>
     </div>

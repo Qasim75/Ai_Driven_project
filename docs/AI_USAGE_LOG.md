@@ -70,3 +70,35 @@
 4. Added `readOnly` support to the Markdown editor and hid Save on locked content tabs.
 5. Added `put` to the helper; used `.last()` for the toast and removed the stray line.
 6. Monaco is now bundled locally (core editor + Python/C/C++/Java/JavaScript highlighters, local web worker); the e2e test asserts zero CDN requests.
+
+## Entry 4: Module 4 execution engine and online judge
+- **Date:** 2026-12-20
+- **AI tool and model:** Claude (Anthropic), model Claude Opus 5.5, in the Claude app with a sandboxed Linux workspace (PostgreSQL 16, Redis 7, Node 22, Chrome, Docker Engine without registry access)
+- **Task:** Implement Module 4 on top of the Module 3 codebase without rebuilding or replacing it
+- **Prompt:** The full "MODULE 4: EXECUTION ENGINE & ONLINE CODE JUDGE" specification (self-hosted Judge0 in Docker Compose, verified language mapping, verdict handling, async BullMQ pipeline with a dedicated worker, real ExecutionEngine registered through `setExecutionEngine()`, Run code, submission flow with attempts/deadlines/limits/scoring, data models, hidden-data security with sentinel tests, reference validation, output comparison, workspace and teacher UI, API, timer, tests including real-engine E2E, Docker, documentation, 12-point verification and 12-point delivery).
+- **Summary of generated work:** `packages/execution` (Judge0 client, language map with runtime verification, verdict normalisation, output comparison, scoring, queue contract, Judge0 HTTP test double); `apps/worker` (BullMQ consumer, idempotent processors for runs/submissions/validation, score recompute under a row lock, final-failure handling, sweeper); additive migrations (6 tables, 3 enums, 2 columns, 1 enum value, setting update); API: engine registration, queue producer, validation dispatcher, student run/submit/history/attempt endpoints, teacher results/validation history, admin execution status, kill switch, health; web: workspace Run/Submit/custom input/output/results/history/timer, student attempt flow, reference validation UI with polling/details/history, output-comparison setting, test Results tab, admin health for Judge0/worker, real activity grid; Docker Compose for Judge0 (server, workers, db, redis, internal networks) and the worker; 19 execution-library tests (+6 real-Judge0 tests, skipped here), 27 API tests, 7 worker tests, 8 web tests, 2 Playwright specs; 3 new docs and updates to 10 existing ones.
+
+### Correction of earlier entries
+Entries 1–3 and the Module 1–3 reports said the sandbox had **no Docker daemon**. That was wrong: a Docker daemon can be started in this sandbox. What actually prevents `docker compose up` is that the sandbox's network allowlist blocks Docker Hub, so no image (Postgres, Redis, Node, Judge0) can be pulled. The conclusion in those reports (the Docker run is unverified) still holds; the stated reason was inaccurate. The reports now carry a one-line correction.
+
+### Issues found (verified during this session)
+1. **No real Judge0 available.** Docker Hub (`registry-1.docker.io`) and the public Judge0 endpoints are blocked by the sandbox's network allowlist, so `judge0/judge0:1.13.1` couldn't be pulled and no real code could be executed. I asked the user to allow the Docker Hub domains; no change was possible during the session.
+2. **Judge0 language ids could not be checked against an installed instance.** The defaults (71, 50, 54, 62, 63) come from Judge0 CE 1.13.1's published list.
+3. **Cancelling a queued run didn't work when the queue was paused**: `removeIfWaiting` only accepted BullMQ's `waiting`/`delayed` states, not `paused`/`prioritized`. Found by a new API test (the test first used `worker.pause()`, which doesn't stop an already-blocking fetch, and the job ran anyway).
+4. **Requests larger than the body limit returned 500** instead of 413 (pre-existing gap in the error handler, exposed by a new test with a 600 KB source).
+5. My own test fixture had only 3 hidden cases, below the readiness rule of 8, so the publish tests failed with `NOT_READY`.
+6. TypeScript errors in my first worker draft (verdict union types) and in the API/worker test typecheck (test harness importing files outside `rootDir`).
+7. Several pages and docs still said "execution arrives in Module 4", which would have been false after this module.
+8. Environment: PostgreSQL and Redis were stopped after a sandbox restart; the Mailpit stand-in from Module 3 was gone.
+9. **My worker tests wiped the development database.** They used `process.env.DATABASE_URL ?? <test DB>`, but importing `@prisma/client` loads `apps/api/.env` into `process.env`, so `DATABASE_URL` pointed at the dev database and the tests deleted its users (including the seeded admin). Found because the final E2E run could no longer sign in as admin. The API tests had the same latent risk if `DATABASE_URL` were set in the shell.
+
+### Corrections made
+1. Built the real `Judge0ExecutionEngine` and the full pipeline anyway, and wrote an HTTP **test double** that speaks Judge0's API but doesn't execute code (directive programs like `@echo`). It is used only in integration tests and one E2E run, and is labelled as such everywhere. Real-execution tests for all five languages (`judge0.real.test.ts`, `E2E_REAL_JUDGE0=1`) are included but **skipped here**; MODULE_4_REPORT.md lists them as unverified. No result from the double is presented as real execution.
+2. The engine verifies every id **and** the installed language name against `GET /languages` at startup and every 30 s; unverified languages are disabled, ids are overridable (`JUDGE0_LANG_*`).
+3. `removeIfWaiting` now checks `job.getState()` against all not-yet-active states; the test pauses the queue itself.
+4. The error handler maps body-parser's `entity.too.large` to `413 PAYLOAD_TOO_LARGE`.
+5. The fixture now has 8 hidden cases; expected scores recalculated (100 × 1/18 = 5.56, 50 × 1/18 = 2.78).
+6. Typed the verdict unions explicitly; set the typecheck `rootDir` to the repository root for the API and worker test configs (build configs unchanged).
+7. Updated all affected UI strings and docs (Problem Studio, student problem page, dashboards, admin settings, Module 3 docs).
+9. The worker tests now read only `TEST_DATABASE_URL` (default `judge_test`), and both the worker tests and the API's `resetDb()` refuse to run unless the database name ends in `_test` (checked: an API test run pointed at the dev DB now stops with "Refusing to wipe /judge"). Re-seeded the dev admin and re-ran the full suites and both E2E configurations.
+8. Restarted the services; wrote a small SMTP sink with a Mailpit-compatible search API for the E2E run (sandbox-only, not in the repository).
