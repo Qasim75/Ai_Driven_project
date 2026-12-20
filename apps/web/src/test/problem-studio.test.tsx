@@ -1,5 +1,5 @@
 import { Route } from "react-router-dom";
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProblemEditorPage } from "@/pages/teacher/problems/ProblemEditorPage";
 import { TestCaseManager } from "@/pages/teacher/problems/TestCaseManager";
@@ -37,6 +37,43 @@ describe("Problem editor publish flow", () => {
     await userEvent.click(publish);
     const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/publish"))!;
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ acknowledgePendingValidation: true });
+  });
+
+  it("preserves unsaved edits when an earlier save's reload completes later", async () => {
+    let getCount = 0;
+    let completeReload: ((response: Response) => void) | undefined;
+    fetchMock.mockImplementation((_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") return json({ problem: { ...problem, title: "Updated title" } });
+      getCount += 1;
+      if (getCount === 1) return json({ problem, readiness });
+      return new Promise<Response>((resolve) => { completeReload = resolve; });
+    });
+    const user = userEvent.setup();
+    renderWithAuth(null, { path: "/teacher/problems/p1", routes, user: fakeUser("TEACHER") });
+
+    await user.clear(await screen.findByLabelText("Title"));
+    await user.type(screen.getByLabelText("Title"), "Updated title");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(completeReload).toBeDefined());
+
+    await user.click(screen.getByRole("tab", { name: /I\/O/ }));
+    await user.clear(screen.getByLabelText("Input format"));
+    await user.type(screen.getByLabelText("Input format"), "Two integers");
+    await user.type(screen.getByLabelText("Output format"), "Their sum");
+
+    const reload = completeReload;
+    if (!reload) throw new Error("The problem reload did not start");
+    const refreshed = await json({ problem: { ...problem, title: "Updated title" }, readiness });
+    await act(async () => {
+      reload(refreshed);
+    });
+
+    expect(screen.getByLabelText("Input format")).toHaveValue("Two integers");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      const saved = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH" && JSON.parse(init.body as string).inputFormat === "Two integers");
+      expect(saved).toBeDefined();
+    });
   });
 
   it("student preview shows only public examples", async () => {

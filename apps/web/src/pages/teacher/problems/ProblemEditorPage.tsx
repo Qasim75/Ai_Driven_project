@@ -100,10 +100,12 @@ export function ProblemEditorPage() {
   const tab = (search.get("tab") as TabKey) || "details";
   const setTab = (t: TabKey) => setSearch({ tab: t }, { replace: true });
 
-  useEffect(() => { if (data) setForm(toForm(data.problem)); }, [data]);
   const p = data?.problem, r = data?.readiness;
   const changes = useMemo(() => (form && p ? diff(form, p) : {}), [form, p]);
   const dirty = Object.keys(changes).length > 0;
+  useEffect(() => {
+    if (data && !dirty) setForm(toForm(data.problem));
+  }, [data, dirty]);
   const locked = p ? p.status !== "DRAFT" : true;
 
   if (loading && !data) return <div className="mx-auto max-w-6xl space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-12 w-full" /><Skeleton className="h-96 w-full rounded-2xl" /></div>;
