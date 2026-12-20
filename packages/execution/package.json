@@ -11,10 +11,14 @@
     "test": "vitest run",
     "test:real": "vitest run tests/judge0.real.test.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "katex": "0.19.1",
+    "nodemailer": "10.6.8",
+    "vite": "8.4.4"
+  },
   "devDependencies": {
-    "vitest": "^2.1.5",
+    "@types/node": "^22.9.0",
     "typescript": "^5.6.3",
-    "@types/node": "^22.9.0"
+    "vitest": "^5.1.2"
   }
 }
