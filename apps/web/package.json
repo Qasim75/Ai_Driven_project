@@ -22,8 +22,6 @@
     "katex": "^0.19.1",
     "lucide-react": "^0.460.0",
     "monaco-editor": "^0.52.2",
-    "nodemailer": "10.6.8",
-    "prisma": "^6.12.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^9.1.0",
@@ -32,7 +30,7 @@
     "remark-gfm": "^4.0.1",
     "remark-math": "^3.0.1",
     "tailwind-merge": "^2.5.4",
-    "zod": "4.6.7"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
