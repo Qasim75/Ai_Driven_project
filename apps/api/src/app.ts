@@ -20,6 +20,8 @@ import { adminRouter } from "./modules/admin-settings/admin.routes";
 export interface AppOptions {
   /** Override the auth rate limit (tests use a small value to exercise it). */
   authRateLimit?: number;
+  /** Override the limit for sensitive operations: test joining, test-case import, reference validation. */
+  sensitiveRateLimit?: number;
 }
 
 export function createApp(opts: AppOptions = {}) {
@@ -30,8 +32,15 @@ export function createApp(opts: AppOptions = {}) {
   app.use(helmet());
   app.use(cors({ origin: corsOrigins, credentials: true, allowedHeaders: ["Content-Type", CSRF_HEADER] }));
   const json = express.json({ limit: "100kb" });
-  // CSV import routes parse their own larger bodies.
-  app.use((req, res, next) => (req.path.startsWith("/api/v1/users/import/") ? next() : json(req, res, next)));
+  // Authoring bodies (statements, test cases, source code) and test-case imports need more room.
+  const authoringJson = express.json({ limit: "2mb" });
+  const importJson = express.json({ limit: "8mb" });
+  app.use((req, res, next) => {
+    if (req.path.startsWith("/api/v1/users/import/")) return next(); // user CSV routes parse their own bodies
+    if (/^\/api\/v1\/teacher\/problems\/[^/]+\/test-cases\/import$/.test(req.path)) return importJson(req, res, next);
+    if (req.path.startsWith("/api/v1/teacher/")) return authoringJson(req, res, next);
+    return json(req, res, next);
+  });
   app.use(cookieParser());
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === "/api/v1/health" } }));
 
@@ -41,8 +50,9 @@ export function createApp(opts: AppOptions = {}) {
   v1.use(csrfGuard);
   v1.use("/auth", authRouter(makeAuthLimiter(opts.authRateLimit)));
   v1.use("/account", accountRouter);
-  v1.use("/student", studentRouter);
-  v1.use("/teacher", teacherRouter);
+  const sensitive = makeAuthLimiter(opts.sensitiveRateLimit);
+  v1.use("/student", studentRouter(sensitive));
+  v1.use("/teacher", teacherRouter(sensitive));
   v1.use("/users", usersRouter);
   v1.use("/admin", adminRouter);
   app.use("/api/v1", v1);

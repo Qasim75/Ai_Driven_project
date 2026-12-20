@@ -15,7 +15,8 @@ npm workspaces. `packages/shared` holds Zod schemas (`registerSchema`, `loginSch
 - `config/env.ts`: zod-validated environment, fails fast on startup.
 - `lib/`: prisma, redis, pino logger (secrets redacted), `AppError` helpers, audit writer.
 - `middleware/`: `requireAuth`, `requireRole`, `validateBody`, rate limits, error and 404 handlers.
-- `modules/<domain>/`: routes + services per domain. Implemented: `auth` (sessions, tokens, flows), `account` (self-service), `student`, `teacher` (role areas), `users` (admin management + CSV), `admin-settings`, `health`. Boundaries with a README only: `roles`, `problems`, `test-cases`, `submissions`, `execution`, `ai-judge`, `analytics`, `email`.
+- `modules/<domain>/`: routes + services per domain. Implemented: `auth`, `account`, `student`, `teacher`, `users`, `admin-settings`, `health` (Modules 1–2); `problems`, `test-cases`, `tests`, `execution` (adapter only) (Module 3). Boundaries with a README only: `roles`, `submissions`, `ai-judge`, `analytics`, `email`.
+- `modules/execution/execution.adapter.ts`: the `ExecutionEngine` interface Module 4 implements; Module 3 ships an "unavailable" engine so nothing is reported as validated.
 - `lib/mailer.ts` + `lib/email-templates.ts`: SMTP via nodemailer, non-blocking; `lib/csv.ts`: CSV parse/export.
 - `queues/README.md`: planned BullMQ queues.
 
@@ -36,7 +37,7 @@ React Router with three guarded areas, each with its own layout component:
 - **Student**: top bar + pill navigation, open canvas (`StudentLayout`).
 - **Teacher**: left "studio" rail (`TeacherLayout`).
 - **Admin**: dense console with a live service-status strip (`AdminLayout`).
-Monaco is lazy-loaded on `/student/workspace` only.
+Monaco is bundled locally (`components/code/monaco-setup.ts`, no CDN) and lazy-loaded wherever a code editor appears. Module 3 pages are code-split per route (main bundle ≈ 147 kB gzip). Shared UI: toasts, skeletons, confirm dialog, tabs, safe Markdown renderer/editor.
 
 ## Defaults chosen (documented, reversible)
 | Decision | Choice |

@@ -1,4 +1,4 @@
-# Security implementation (Module 2)
+# Security implementation
 
 ## Controls
 | Area | Implementation |
@@ -40,3 +40,25 @@ Automated: `apps/api/tests/security.test.ts` (rate limit returns 429 after the l
 - No multi-factor authentication.
 - No "pwned password" check.
 - Emails are sent in-process (non-blocking), not yet through a durable queue; a crash between commit and send loses that email (the user can request it again).
+
+## Module 3 additions
+| Area | Implementation | Evidence |
+|---|---|---|
+| Hidden test isolation | Separate serializers per audience (`problem.serializers.ts`): teacher (full), bank (no hidden/reference/notes), student (explicit allowlist). Student queries select only `isHidden: false` cases. | `student-access.test.ts` sentinel sweep over all student endpoints incl. manipulated queries; exact key-set assertions; e2e capture of every student API response + HTML; bundle and log grep (0 hits) |
+| Ownership | `loadManagedProblem` / `loadOwnedTest`: author or admin only; bank problems 403 for others, private ones 404 | `problems.test.ts` (other teacher can't edit/see cases), `tests-builder.test.ts` (tests private) |
+| Role checks | `/teacher/*` authoring: TEACHER+ADMIN; `/teacher/overview`: TEACHER; `/student/*`: STUDENT | Student → teacher APIs 403, teacher → student APIs 403, anonymous 401 |
+| Student authorization | 404 (not 403) for unassigned tests and unauthorized problems; problems only after joining and opening (server time) | `student-access.test.ts` |
+| Access codes | Server-generated with `crypto.randomInt`, unambiguous alphabet, unique index; same error for unknown and disabled codes; regenerate anytime before closing | tests for generic error and regeneration |
+| Test passwords | Argon2id hash, never serialized (`hasPassword` only) | `tests-builder.test.ts` checks the stored hash and the response |
+| Rate limiting | Sensitive limiter (per IP) on join, join-by-code, test-case import and reference validation | `student-access.test.ts` (429 after limit) |
+| Markdown XSS | No raw HTML rendering; unsafe URLs stripped; links `noopener noreferrer` | `markdown.test.tsx` |
+| Import validation | zod per row, strict format parsers, all-or-nothing commit, 5 MB file / 8 MB body, ZIP file-count and uncompressed-size checks before decompressing, UTF-8 check | `test-cases.test.ts` |
+| Input validation | zod on every body and query; strict update schemas (no `authorId`, `status`, … via PATCH) | `problems.test.ts` |
+| Data integrity | `RESTRICT` on problem↔test and all user links; content locked after publish; transactions for multi-row changes | `problems.test.ts` (delete/archive rules) |
+| Honest validation | No code path sets `PASSED` without a registered execution engine | `problems.test.ts` (pending without engine, pass/fail through a test double) |
+| Logs | Request logs contain no bodies; e2e sentinel strings never appear in the API log | grep (0 hits) |
+
+### Known limitations
+- Student-group assignment isn't available (no group model yet).
+- Rate limits use the in-memory store (per instance).
+- Publishing with acknowledged pending validation is a deliberate Module 3 policy; it switches off automatically when an execution engine is registered.

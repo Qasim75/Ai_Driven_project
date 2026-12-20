@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Code2, LayoutGrid, UserRound } from "lucide-react";
+import { BookOpen, Code2, LayoutGrid, UserRound } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { UserMenu } from "./UserMenu";
 import { cn } from "@/lib/cn";
 
 const NAV = [
   { to: "/student", label: "Arena", icon: LayoutGrid, end: true },
+  { to: "/student/problems", label: "Problems", icon: BookOpen },
   { to: "/student/workspace", label: "Workspace", icon: Code2 },
   { to: "/student/account", label: "Account", icon: UserRound },
 ];

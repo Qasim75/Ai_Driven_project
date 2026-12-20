@@ -52,6 +52,11 @@ model User {
   updatedAt        DateTime  @updatedAt
 
   createdUsers    User[]            @relation("UserCreatedBy")
+  problems        Problem[]
+  referenceSolutions ReferenceSolution[]
+  createdTests    Test[]
+  testAssignments TestAssignment[]  @relation("AssignmentStudent")
+  assignedTests   TestAssignment[]  @relation("AssignmentAssigner")
   sessions        Session[]
   authTokens      AuthToken[]
   auditLogs       AuditLog[]
@@ -134,4 +139,248 @@ model PlatformSetting {
   createdAt   DateTime @default(now())
 
   @@map("platform_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Module 3: problems, test cases, starter code, reference solutions, tests
+// Academic records reference users with onDelete: Restrict (users are soft-deleted).
+// ---------------------------------------------------------------------------
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ProblemStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Language {
+  PYTHON
+  C
+  CPP
+  JAVA
+  JAVASCRIPT
+}
+
+enum ProblemScoring {
+  PARTIAL
+  ALL_OR_NOTHING
+}
+
+enum TestCaseCategory {
+  BASIC
+  EDGE
+  BOUNDARY
+  LARGE
+  RANDOM
+}
+
+/// PENDING = not validated by a real execution engine yet (Module 4). Never set to PASSED without one.
+enum ReferenceValidationStatus {
+  PENDING
+  PASSED
+  FAILED
+}
+
+model Problem {
+  id                 String         @id @default(cuid())
+  title              String         @db.VarChar(150)
+  slug               String         @unique @db.VarChar(120)
+  statement          String         @default("")
+  inputFormat        String         @default("")
+  outputFormat       String         @default("")
+  constraints        String         @default("")
+  explanation        String?
+  category           String?        @db.VarChar(60)
+  difficulty         Difficulty     @default(EASY)
+  tags               String[]       @default([])
+  marks              Int            @default(100)
+  scoringMode        ProblemScoring @default(PARTIAL)
+  timeLimitMs        Int            @default(2000)
+  memoryLimitMb      Int            @default(256)
+  maxOutputKb        Int            @default(64)
+  stopOnFirstFailure Boolean        @default(false)
+  enabledLanguages   Language[]     @default([PYTHON, C, CPP, JAVA, JAVASCRIPT])
+  /// Teacher-only marking notes. Never serialized for students.
+  teacherNotes       String?
+  status             ProblemStatus  @default(DRAFT)
+  /// Listed in the question bank for other teachers once published.
+  isShared           Boolean        @default(true)
+  /// Published problems with this flag appear in every student's practice library.
+  practiceEnabled    Boolean        @default(false)
+  /// True if published while the execution engine could not validate the reference solution.
+  publishedWithPendingValidation Boolean @default(false)
+  authorId           String
+  author             User           @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  sourceProblemId    String?
+  sourceProblem      Problem?       @relation("ProblemCopies", fields: [sourceProblemId], references: [id], onDelete: SetNull)
+  publishedAt        DateTime?
+  archivedAt         DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  copies             Problem[]             @relation("ProblemCopies")
+  testCases          TestCase[]
+  starterCodes       ProblemStarterCode[]
+  referenceSolutions ReferenceSolution[]
+  testProblems       TestProblem[]
+
+  @@index([authorId])
+  @@index([status])
+  @@index([difficulty])
+  @@index([updatedAt])
+  @@index([tags], type: Gin)
+  @@map("problems")
+}
+
+model TestCase {
+  id             String           @id @default(cuid())
+  problemId      String
+  problem        Problem          @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  input          String
+  expectedOutput String
+  description    String?          @db.VarChar(300)
+  isHidden       Boolean          @default(true)
+  weight         Int              @default(1)
+  order          Int              @default(0)
+  category       TestCaseCategory @default(BASIC)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([problemId, isHidden, order])
+  @@map("test_cases")
+}
+
+model ProblemStarterCode {
+  id                String   @id @default(cuid())
+  problemId         String
+  problem           Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  language          Language
+  sourceCode        String
+  functionSignature String?  @db.VarChar(500)
+  instructions      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([problemId, language])
+  @@map("problem_starter_codes")
+}
+
+model ReferenceSolution {
+  id                String                    @id @default(cuid())
+  problemId         String
+  problem           Problem                   @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  language          Language
+  sourceCode        String
+  validationStatus  ReferenceValidationStatus @default(PENDING)
+  validationMessage String?                   @db.VarChar(500)
+  validatedAt       DateTime?
+  createdById       String
+  createdBy         User                      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  @@unique([problemId, language])
+  @@map("reference_solutions")
+}
+
+enum TestStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TestScoringMode {
+  PARTIAL
+  ALL_OR_NOTHING
+}
+
+enum SubmissionPolicy {
+  BEST
+  LAST
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  JOINED
+}
+
+enum AssignmentSource {
+  TEACHER
+  ACCESS_CODE
+}
+
+model Test {
+  id                       String           @id @default(cuid())
+  title                    String           @db.VarChar(150)
+  description              String?
+  startsAt                 DateTime
+  endsAt                   DateTime
+  durationMinutes          Int
+  allowedLanguages         Language[]       @default([PYTHON, C, CPP, JAVA, JAVASCRIPT])
+  /// Null = unlimited.
+  maxSubmissionsPerProblem Int?
+  scoringMode              TestScoringMode  @default(PARTIAL)
+  submissionPolicy         SubmissionPolicy @default(BEST)
+  /// Percent of a problem's marks deducted per wrong attempt (0 = no penalty).
+  wrongAttemptPenalty      Int              @default(0)
+  accessCode               String           @unique @db.VarChar(12)
+  /// Students who are not assigned may join with the access code.
+  allowCodeJoin            Boolean          @default(false)
+  /// Argon2id hash of the optional access password.
+  passwordHash             String?
+  status                   TestStatus       @default(DRAFT)
+  createdById              String
+  createdBy                User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  sourceTestId             String?
+  sourceTest               Test?            @relation("TestCopies", fields: [sourceTestId], references: [id], onDelete: SetNull)
+  publishedAt              DateTime?
+  archivedAt               DateTime?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+
+  copies      Test[]           @relation("TestCopies")
+  problems    TestProblem[]
+  assignments TestAssignment[]
+
+  @@index([createdById])
+  @@index([status])
+  @@index([startsAt])
+  @@map("tests")
+}
+
+model TestProblem {
+  id        String  @id @default(cuid())
+  testId    String
+  test      Test    @relation(fields: [testId], references: [id], onDelete: Cascade)
+  problemId String
+  problem   Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  order     Int     @default(0)
+  marks     Int
+
+  @@unique([testId, problemId])
+  @@index([problemId])
+  @@map("test_problems")
+}
+
+model TestAssignment {
+  id           String           @id @default(cuid())
+  testId       String
+  test         Test             @relation(fields: [testId], references: [id], onDelete: Restrict)
+  studentId    String
+  student      User             @relation("AssignmentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  status       AssignmentStatus @default(ASSIGNED)
+  source       AssignmentSource @default(TEACHER)
+  assignedById String?
+  assignedBy   User?            @relation("AssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  assignedAt   DateTime         @default(now())
+  joinedAt     DateTime?
+
+  @@unique([testId, studentId])
+  @@index([studentId])
+  @@map("test_assignments")
 }

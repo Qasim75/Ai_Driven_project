@@ -2,9 +2,9 @@
 
 Online Code Judge Platform · semester project for **AI-Driven Software Development**.
 
-Teachers publish programming problems, students solve them in a browser editor, submissions are run against test cases and reviewed by an AI Judge, and admins run the platform. Built so far: **Module 1** (UI design system, three role workspaces, backend, database, Docker) and **Module 2** (authentication, email verification, password recovery, invitations, RBAC, admin user management, CSV student import). See [docs/MODULE_ROADMAP.md](docs/MODULE_ROADMAP.md).
+Teachers publish programming problems, students solve them in a browser editor, submissions are run against test cases and reviewed by an AI Judge, and admins run the platform. Built so far: **Module 1** (UI design system, three role workspaces, backend, database, Docker) **Module 2** (authentication, email verification, password recovery, invitations, RBAC, admin user management, CSV student import) and **Module 3** (problem studio, public/hidden test cases with CSV/JSON/ZIP import, starter code, reference solutions, publish workflow, question bank, test builder, assignments, student problem access). See [docs/MODULE_ROADMAP.md](docs/MODULE_ROADMAP.md).
 
-> Code execution and the AI Judge are **not implemented yet**. They are planned for Modules 4 and 5.
+> Code execution and the AI Judge are **not implemented yet** (Modules 4 and 5). Reference solutions are therefore never reported as validated; see docs/PROBLEM_MANAGEMENT.md.
 
 ## Stack
 React 18 · TypeScript · Vite · Tailwind CSS · shadcn-style components (cva) · Framer Motion · Lucide · Monaco ·
@@ -72,4 +72,4 @@ API tests use `DATABASE_URL` pointing at a separate test database (default `post
 - **Email links open with "Link incomplete"**: the token is in the part after `#`; some mail clients drop it. Copy the full link.
 
 ## Documentation
-docs/ARCHITECTURE.md · DATABASE_SCHEMA.md · API_DOCUMENTATION.md · AUTHENTICATION_DOCUMENTATION.md · RBAC_DOCUMENTATION.md · USER_MANAGEMENT_DOCUMENTATION.md · CSV_IMPORT_DOCUMENTATION.md · SECURITY_IMPLEMENTATION.md · UI_DESIGN_SYSTEM.md · MODULE_ROADMAP.md · MODULE_1_REPORT.md · MODULE_2_REPORT.md · AI_USAGE_LOG.md
+docs/ARCHITECTURE.md · PROBLEM_MANAGEMENT.md · TEST_CASE_MANAGEMENT.md · TEST_BUILDER_DOCUMENTATION.md · STUDENT_ACCESS_DOCUMENTATION.md · DATABASE_SCHEMA.md · API_DOCUMENTATION.md · AUTHENTICATION_DOCUMENTATION.md · RBAC_DOCUMENTATION.md · USER_MANAGEMENT_DOCUMENTATION.md · CSV_IMPORT_DOCUMENTATION.md · SECURITY_IMPLEMENTATION.md · UI_DESIGN_SYSTEM.md · MODULE_ROADMAP.md · MODULE_1_REPORT.md · MODULE_2_REPORT.md · MODULE_3_REPORT.md · AI_USAGE_LOG.md

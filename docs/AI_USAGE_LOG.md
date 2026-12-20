@@ -47,3 +47,26 @@
 6. Read files with `FileReader`.
 7. Used exact label and role/row selectors.
 8. Recorded in MODULE_2_REPORT.md as a known issue for a later module.
+
+## Entry 3: Module 3 problem management, test cases and test builder
+- **Date:** 2026-12-20
+- **AI tool and model:** Claude (Anthropic), model Claude Opus 5.5, in the Claude app with a sandboxed Linux workspace (PostgreSQL 16, Redis 7, Node 22, Chrome)
+- **Task:** Implement Module 3 on top of the Module 2 codebase
+- **Prompt:** The full "MODULE 3: COMPLETE PROBLEM MANAGEMENT, TEST CASE MANAGEMENT & TEST BUILDER" specification (problem studio, creation system, public/hidden test case manager with CSV/JSON/ZIP import, reference solutions with a validation adapter, starter code, publication workflow, question bank, test builder, assignments, student interface, database, API, UI, security, testing, documentation, 14-phase workflow, 20-point report).
+- **Summary of generated work:** additive migration with 7 tables and 11 enums; problems/test-cases/tests modules with ownership checks and separate teacher/bank/student serializers; CSV/JSON/ZIP test-case parser with templates; execution-engine adapter and readiness checklist with honest pending validation; test builder with assignments, access codes and hashed passwords; student endpoints for tests, joining and problems; teacher Problem Studio (library, step-based create, 9-tab editor, test case manager, import dialog, question bank), test builder UI, student test/problem/library pages; locally bundled Monaco; safe Markdown with tables and math; toasts, skeletons, confirm dialogs; 39 API tests, 9 web tests, 2 Playwright flows; documentation.
+
+### Issues found (verified during this session)
+1. **Prisma's experimental WASM migration engine** (driver-adapter mode) failed on this database with `Column type 'name' could not be deserialized`, so it couldn't generate or check migrations.
+2. **Main JavaScript bundle grew from 129 kB to 304 kB gzip** after adding Markdown/KaTeX and the new pages.
+3. **Mobile overflow on the teacher dashboard** (416 px on a 412 px screen): a CSS grid without an explicit column template let its single column grow to the longest problem title. Found by a screenshot/width audit script.
+4. **Locked published problems still accepted typing** in the Markdown editors (changes were discarded, but the field looked editable). Found while reviewing screenshots.
+5. Test-infrastructure gaps: the Supertest helper had no `put` method; two e2e selector problems in my own spec (two "Saved." toasts on screen at once, and a stray line typing into a field on the wrong page).
+6. Carried over from Module 1 and fixed here because Module 3 needs code editors: Monaco loaded from cdn.jsdelivr.net.
+
+### Corrections made
+1. Removed the experiment; wrote the migration SQL by hand in Prisma's format, applied it to the dev and test databases with psql, and validated it by running the generated client against it in all 84 API tests.
+2. Route-level code splitting for every Module 3 page → main bundle 147 kB gzip; Monaco and KaTeX load only where used.
+3. `grid-cols-1` + `min-w-0` on the dashboard grid (and the other Module 3 grids); re-measured: 412 = 412 px.
+4. Added `readOnly` support to the Markdown editor and hid Save on locked content tabs.
+5. Added `put` to the helper; used `.last()` for the toast and removed the stray line.
+6. Monaco is now bundled locally (core editor + Python/C/C++/Java/JavaScript highlighters, local web worker); the e2e test asserts zero CDN requests.

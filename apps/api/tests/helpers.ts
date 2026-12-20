@@ -11,6 +11,11 @@ export const outbox: (MailMessage & { from: string })[] = [];
 setMailTransport({ sendMail: async (m) => { outbox.push(m); } });
 
 export async function resetDb() {
+  // Module 3 tables reference users with RESTRICT, so they go first.
+  await prisma.testAssignment.deleteMany();
+  await prisma.testProblem.deleteMany();
+  await prisma.test.deleteMany();
+  await prisma.problem.deleteMany(); // cascades to test cases, starter code, reference solutions
   await prisma.auditLog.deleteMany();
   await prisma.authToken.deleteMany();
   await prisma.session.deleteMany();
@@ -60,6 +65,7 @@ export function client(opts?: AppOptions) {
     get: (p: string) => request(app).get(p),
     post: (p: string) => withCsrf(request(app).post(p)),
     patch: (p: string) => withCsrf(request(app).patch(p)),
+    put: (p: string) => withCsrf(request(app).put(p)),
     del: (p: string) => withCsrf(request(app).delete(p)),
   };
 }

@@ -26,3 +26,23 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Rendered problem statements (Markdown) */
+@layer components {
+  .vn-markdown { @apply text-[15px] leading-7 text-text; }
+  .vn-markdown > * + * { @apply mt-4; }
+  .vn-markdown h1 { @apply text-2xl font-semibold; }
+  .vn-markdown h2 { @apply text-xl font-semibold; }
+  .vn-markdown h3 { @apply text-lg font-medium; }
+  .vn-markdown a { @apply text-violet-lav underline underline-offset-2; }
+  .vn-markdown ul { @apply list-disc pl-6; }
+  .vn-markdown ol { @apply list-decimal pl-6; }
+  .vn-markdown code { @apply rounded bg-ink-raised px-1.5 py-0.5 font-mono text-[13px] text-violet-lav; }
+  .vn-markdown pre { @apply overflow-x-auto rounded-xl border border-ink-line bg-ink p-4; }
+  .vn-markdown pre code { @apply bg-transparent p-0 text-text; }
+  .vn-markdown table { @apply w-full border-collapse text-sm; }
+  .vn-markdown th, .vn-markdown td { @apply border border-ink-line px-3 py-1.5 text-left; }
+  .vn-markdown th { @apply bg-ink-surface font-medium; }
+  .vn-markdown blockquote { @apply border-l-2 border-violet pl-4 text-text-muted; }
+  .vn-markdown .katex-display { @apply overflow-x-auto py-1; }
+}

@@ -1,13 +1,14 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { BookOpen, ClipboardList, Inbox, LineChart, PenSquare, UserRound } from "lucide-react";
+import { BookOpen, ClipboardList, Inbox, Library, LineChart, PenSquare, UserRound } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { UserMenu } from "./UserMenu";
 import { cn } from "@/lib/cn";
 
 const NAV = [
   { to: "/teacher", label: "Studio", icon: PenSquare, live: true },
-  { label: "Problems", icon: BookOpen },
-  { label: "Tests", icon: ClipboardList },
+  { to: "/teacher/problems", label: "Problems", icon: BookOpen, live: true },
+  { to: "/teacher/bank", label: "Question bank", icon: Library, live: true },
+  { to: "/teacher/tests", label: "Tests", icon: ClipboardList, live: true },
   { label: "Submissions", icon: Inbox },
   { label: "Performance", icon: LineChart },
   { to: "/teacher/account", label: "Account", icon: UserRound, live: true },
@@ -22,7 +23,7 @@ export function TeacherLayout() {
         <nav aria-label="Teacher" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-0">
           {NAV.map(({ to, label, icon: Icon, live }) =>
             live && to ? (
-              <NavLink key={label} to={to} end className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm", isActive ? "bg-violet/15 text-violet-lav" : "text-text-muted hover:bg-ink-raised hover:text-text")}>
+              <NavLink key={label} to={to} end={to === "/teacher"} className={({ isActive }) => cn("flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm", isActive ? "bg-violet/15 text-violet-lav" : "text-text-muted hover:bg-ink-raised hover:text-text")}>
                 <Icon className="h-4 w-4" aria-hidden />{label}
               </NavLink>
             ) : (

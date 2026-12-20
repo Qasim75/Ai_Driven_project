@@ -22,6 +22,22 @@ import { TeacherDashboard } from "@/pages/teacher/TeacherDashboard";
 import { AdminDashboard } from "@/pages/admin/AdminDashboard";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettingsPage";
+import type { ComponentType, ReactNode } from "react";
+
+/** Route-level code splitting for the Module 3 pages (Markdown/KaTeX and Monaco stay out of the main bundle). */
+const lazyNamed = <M extends Record<string, unknown>, K extends keyof M>(load: () => Promise<M>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] as ComponentType })));
+const ProblemLibraryPage = lazyNamed(() => import("@/pages/teacher/problems/ProblemLibraryPage"), "ProblemLibraryPage");
+const QuestionBankPage = lazyNamed(() => import("@/pages/teacher/problems/QuestionBankPage"), "QuestionBankPage");
+const ProblemCreatePage = lazyNamed(() => import("@/pages/teacher/problems/ProblemEditorPage"), "ProblemCreatePage");
+const ProblemEditorPage = lazyNamed(() => import("@/pages/teacher/problems/ProblemEditorPage"), "ProblemEditorPage");
+const TestListPage = lazyNamed(() => import("@/pages/teacher/tests/TestListPage"), "TestListPage");
+const TestCreatePage = lazyNamed(() => import("@/pages/teacher/tests/TestBuilderPage"), "TestCreatePage");
+const TestBuilderPage = lazyNamed(() => import("@/pages/teacher/tests/TestBuilderPage"), "TestBuilderPage");
+const StudentTestPage = lazyNamed(() => import("@/pages/student/StudentTestPage"), "StudentTestPage");
+const StudentProblemsPage = lazyNamed(() => import("@/pages/student/StudentProblemsPage"), "StudentProblemsPage");
+const StudentProblemPage = lazyNamed(() => import("@/pages/student/StudentProblemPage"), "StudentProblemPage");
+const page = (node: ReactNode) => <Suspense fallback={<LoadingState />}>{node}</Suspense>;
 
 // Monaco is heavy: load the workspace only when visited.
 const WorkspacePage = lazy(() => import("@/pages/student/WorkspacePage"));
@@ -46,6 +62,9 @@ export function App() {
         <Route element={<StudentLayout />}>
           <Route path="/student" element={<StudentDashboard />} />
           <Route path="/student/account" element={<AccountPage />} />
+          <Route path="/student/tests/:id" element={page(<StudentTestPage />)} />
+          <Route path="/student/problems" element={page(<StudentProblemsPage />)} />
+          <Route path="/student/problems/:id" element={page(<StudentProblemPage />)} />
           <Route path="/student/workspace" element={<Suspense fallback={<LoadingState label="Loading editor…" />}><WorkspacePage /></Suspense>} />
         </Route>
       </Route>
@@ -54,6 +73,13 @@ export function App() {
         <Route element={<TeacherLayout />}>
           <Route path="/teacher" element={<TeacherDashboard />} />
           <Route path="/teacher/account" element={<AccountPage />} />
+          <Route path="/teacher/problems" element={page(<ProblemLibraryPage />)} />
+          <Route path="/teacher/problems/new" element={page(<ProblemCreatePage />)} />
+          <Route path="/teacher/problems/:id" element={page(<ProblemEditorPage />)} />
+          <Route path="/teacher/bank" element={page(<QuestionBankPage />)} />
+          <Route path="/teacher/tests" element={page(<TestListPage />)} />
+          <Route path="/teacher/tests/new" element={page(<TestCreatePage />)} />
+          <Route path="/teacher/tests/:id" element={page(<TestBuilderPage />)} />
         </Route>
       </Route>
 

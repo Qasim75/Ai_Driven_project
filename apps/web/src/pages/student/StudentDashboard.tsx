@@ -4,6 +4,9 @@ import { ArrowUpRight, CalendarClock, ClipboardCheck, Code2, FileCode2, Flame, H
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/hooks/useApi";
 import { LoadingState } from "@/components/ui/states";
+import type { StudentTest } from "@/lib/types";
+import { StudentTestCard } from "@/components/problems/StudentTestCard";
+import { JoinByCode } from "@/components/problems/JoinByCode";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +42,11 @@ function Section({ title, icon: Icon, children, className }: { title: string; ic
 export function StudentDashboard() {
   const { user } = useAuth();
   const overview = useApi<{ activity: { id: string; action: string; createdAt: string }[] }>("/student/overview");
+  const tests = useApi<{ items: StudentTest[] }>("/student/tests");
+  const items = tests.data?.items ?? [];
+  const available = items.filter((t) => t.windowState !== "CLOSED" && !t.archived);
+  const toJoin = available.filter((t) => t.assignment.status === "ASSIGNED");
+  const joined = available.filter((t) => t.assignment.status === "JOINED");
   const first = user?.name.split(" ")[0] ?? "coder";
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -70,7 +78,7 @@ export function StudentDashboard() {
         </div>
       </motion.section>
 
-      <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-10">
           <Section title="Coding activity" icon={Flame}>
             <div className="rounded-2xl border border-ink-line bg-ink-surface/60 p-5">
@@ -93,10 +101,16 @@ export function StudentDashboard() {
 
         <div className="space-y-10">
           <Section title="Assigned tests" icon={CalendarClock}>
-            <EmptyState icon={ClipboardCheck} title="Nothing assigned">When a teacher assigns you a test, it appears here with its deadline.</EmptyState>
+            {tests.loading && !tests.data ? <LoadingState /> : toJoin.length === 0 ? (
+              <EmptyState icon={ClipboardCheck} title="Nothing waiting">When a teacher assigns you a test, it appears here with its opening time.</EmptyState>
+            ) : <div className="space-y-3">{toJoin.map((t) => <StudentTestCard key={t.id} t={t} />)}</div>}
           </Section>
           <Section title="Available tests" icon={ClipboardCheck}>
-            <EmptyState icon={ClipboardCheck} title="No open tests">Open practice tests published by teachers will be listed here.</EmptyState>
+            <div className="space-y-3">
+              {joined.map((t) => <StudentTestCard key={t.id} t={t} />)}
+              {!tests.loading && joined.length === 0 && <p className="text-sm text-text-muted">Tests you've joined show up here.</p>}
+              <JoinByCode />
+            </div>
           </Section>
           <Section title="Recent activity" icon={History}>
             {overview.loading && !overview.data ? <LoadingState /> : (
